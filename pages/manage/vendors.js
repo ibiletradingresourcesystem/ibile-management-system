@@ -19,8 +19,22 @@ import { formatCurrency } from "@/lib/format";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Plus, Edit, Trash2, X, Phone, Mail, MapPin,
-  ShoppingCart, Package, User, ChevronDown, Boxes,
+  ShoppingCart, Package, User, ChevronDown, Boxes, Sparkles,
 } from "lucide-react";
+
+/** "12 Nov" from a date. */
+function shortDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** The colour a suggested line's note is shown in, by what it says about the product. */
+function suggestionTone(flags = []) {
+  if (flags.includes("dead") || flags.includes("no-data") || flags.includes("shared")) return "text-gray-500";
+  if (flags.includes("short-life")) return "text-amber-700";
+  if (flags.includes("usual")) return "text-blue-700";
+  return "text-violet-700";
+}
 
 function getToday() {
   const d = new Date();
@@ -105,6 +119,10 @@ export default function VendorsPage() {
   const [editingOrder, setEditingOrder] = useState(false);
   const orderFormRef = useRef(null);
   const orderSummaryRef = useRef(null);
+  // A suggested order for the vendor (lib/vendorOrderPlan.js): it fills the quantities, to be edited
+  const [suggestion, setSuggestion] = useState(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [coverDays, setCoverDays] = useState(14);
 
   const [form, setForm] = useState(() => createEmptyForm());
 
@@ -403,9 +421,39 @@ export default function VendorsPage() {
     });
     setOrders([]);
     setEditingOrder(false);
+    setSuggestion(null);
     setTimeout(() => {
       orderFormRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 100);
+  }
+
+  /** Fill the form with a suggested order: every quantity worked out, each line saying why. */
+  async function suggestOrder(cover = coverDays) {
+    if (!selectedVendor?._id || suggesting) return;
+    setSuggesting(true);
+    try {
+      const { data } = await apiClient.post("/api/vendors/order-suggestion", { vendorId: selectedVendor._id, coverDays: cover });
+      const plan = data?.plan;
+      if (!plan) throw new Error("No suggestion came back");
+      const byProduct = new Map(plan.lines.filter((line) => line.productId).map((line) => [String(line.productId), line]));
+      setOrderForm((prev) => ({
+        ...prev,
+        products: prev.products.map((row) => {
+          const line = byProduct.get(String(row._id || ""));
+          return line ? { ...row, quantity: String(line.packs), suggestion: line } : row;
+        }),
+      }));
+      setSuggestion(plan);
+      setCoverDays(plan.coverDays);
+    } catch (err) {
+      await showAlertDialog({
+        title: "Could not suggest an order",
+        message: err.response?.data?.error || err.message || "Something went wrong.",
+        tone: "danger",
+      });
+    } finally {
+      setSuggesting(false);
+    }
   }
 
   async function handleOrderFormSubmit(e) {
@@ -438,10 +486,10 @@ export default function VendorsPage() {
       }, 0);
       return nextOrders;
     });
-    // Reset quantities
+    // Reset quantities; a suggestion has been used, so its notes go too
     setOrderForm((prev) => ({
       ...prev,
-      products: prev.products.map((p) => ({ ...p, quantity: 0 })),
+      products: prev.products.map(({ suggestion: _used, ...p }) => ({ ...p, quantity: 0 })),
     }));
   }
 
@@ -754,6 +802,78 @@ export default function VendorsPage() {
                 </div>
               </div>
 
+              {/* A suggested order, worked out from sales, stock, orders and the season */}
+              <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 sm:p-4" data-order-suggestion>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="flex items-center gap-2 font-semibold text-violet-900">
+                      <Sparkles size={16} aria-hidden="true" /> Suggest an order
+                    </p>
+                    <p className="text-xs text-violet-800">
+                      Quantities worked out from sales, stock, what is already on order, your past orders with this vendor and the season. Every line stays editable.
+                    </p>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <label className="text-xs text-violet-900">
+                      <span className="block mb-1">Order to last (days)</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="120"
+                        name="coverDays"
+                        value={coverDays}
+                        onChange={(e) => setCoverDays(e.target.value)}
+                        className="w-24 border border-violet-300 rounded px-2 py-1.5 text-sm bg-white"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => suggestOrder()}
+                      disabled={suggesting}
+                      className="inline-flex items-center gap-1.5 rounded bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-60"
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      {suggesting ? "Working it out…" : suggestion ? "Suggest again" : "Suggest order"}
+                    </button>
+                  </div>
+                </div>
+                {suggestion && (
+                  <div className="mt-3 border-t border-violet-200 pt-3 text-sm text-violet-950 space-y-1" data-suggestion-summary>
+                    <p className="font-medium">{suggestion.summary}</p>
+                    <ul className="text-xs text-violet-900 space-y-0.5">
+                      <li>
+                        Delivery: about {suggestion.leadDays} day{suggestion.leadDays === 1 ? "" : "s"}
+                        {suggestion.leadFromRecords
+                          ? ` (from your last ${suggestion.leadSamples} deliveries from them)`
+                          : " (no deliveries from them recorded yet)"}
+                        {" "}· order to last {suggestion.coverDays} days after it arrives.
+                      </li>
+                      {suggestion.cycleDays && (
+                        <li>
+                          You usually order from them about every {suggestion.cycleDays} day{suggestion.cycleDays === 1 ? "" : "s"}
+                          {suggestion.lastOrderedAt ? `, last on ${shortDate(suggestion.lastOrderedAt)}` : ""}.
+                          {Number(suggestion.cycleDays) !== Number(suggestion.coverDays) && (
+                            <button
+                              type="button"
+                              onClick={() => suggestOrder(suggestion.cycleDays)}
+                              className="ml-2 underline font-medium"
+                            >
+                              Order for {suggestion.cycleDays} days instead
+                            </button>
+                          )}
+                        </li>
+                      )}
+                      <li>
+                        {suggestion.aiUsed
+                          ? `Season${suggestion.season ? `: ${suggestion.season}` : ""} (AI's judgement, kept between ½× and 2×; last year's sales are used where there are any).`
+                          : `Season from last year's sales only: the AI was not available (${suggestion.aiError || "no answer"}).`}
+                      </li>
+                      <li>Suggested total: <strong>{formatCurrency(suggestion.total)}</strong></li>
+                    </ul>
+                  </div>
+                )}
+              </div>
+
               {/* Products */}
               {orderForm.products.length > 0 && (
                 <div className="space-y-4">
@@ -846,6 +966,16 @@ export default function VendorsPage() {
                           Subtotal: <span className="font-semibold text-blue-700">{formatCurrency(lineTotal)}</span>
                         </span>
                       </div>
+                      {product.suggestion && (
+                        <p className={`text-xs ${suggestionTone(product.suggestion.flags)}`} data-suggestion-line>
+                          <strong>
+                            Suggested {product.suggestion.packs}
+                            {packSize > 1 ? ` ${packLabel}${product.suggestion.packs === 1 ? "" : "s"}` : ""}
+                            {String(product.quantity) !== String(product.suggestion.packs) ? " (you changed it)" : ""}:
+                          </strong>{" "}
+                          {product.suggestion.reason}
+                        </p>
+                      )}
                     </div>
                     );
                   })}

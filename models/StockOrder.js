@@ -57,6 +57,11 @@ const StockOrderSchema = new Schema(
     // Set on an order made by merging others, listing what it was merged from.
     mergedFrom: [{ type: Schema.Types.ObjectId }],
 
+    // When the order was last sent to the vendor, how ("whatsapp", "email"), and by whom
+    sentToVendorAt: Date,
+    sentVia: [{ type: String }],
+    sentBy: String,
+
     // Where a seeded record came from, so the same file can be imported twice safely.
     sourceApp: String,
     sourceId: { type: String, index: true },

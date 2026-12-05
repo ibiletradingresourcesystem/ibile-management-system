@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Layers, Plus, Trash2, AlertTriangle, PackageCheck } from "lucide-react";
+import { Layers, Plus, Trash2, AlertTriangle, PackageCheck, Send, MessageCircle, Mail, Copy } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog } from "@/lib/dialogs";
 import { formatCurrency } from "@/lib/format";
@@ -41,6 +41,10 @@ export default function StockOrderList({ orders = [], loading = false, onChanged
   const [busyId, setBusyId] = useState("");
   const [merging, setMerging] = useState(false);
   const [productSearch, setProductSearch] = useState("");
+  // Sending an order to its vendor: the order written out, and how it can go
+  const [sendFor, setSendFor] = useState("");
+  const [sendInfo, setSendInfo] = useState(null);
+  const [sendBusy, setSendBusy] = useState(false);
   const [productResults, setProductResults] = useState([]);
 
   const total = useMemo(
@@ -67,6 +71,51 @@ export default function StockOrderList({ orders = [], loading = false, onChanged
     setExpandedId(null);
     setDraftLines(null);
     onChanged?.();
+  };
+
+  /* ─── Sending an order to its vendor ─────────────────────────── */
+
+  const openSend = async (order) => {
+    if (sendFor === order._id) {
+      setSendFor("");
+      setSendInfo(null);
+      return;
+    }
+    setSendFor(order._id);
+    setSendInfo(null);
+    try {
+      const { data } = await apiClient.get(`/api/stock-orders/send?id=${order._id}`);
+      setSendInfo(data);
+    } catch (err) {
+      setSendFor("");
+      await showAlertDialog({ title: "Could not prepare the order", message: err.response?.data?.error || "Something went wrong.", tone: "danger" });
+    }
+  };
+
+  const markSent = async (via) => {
+    if (!sendInfo || sendBusy) return;
+    setSendBusy(true);
+    try {
+      if (via === "whatsapp") window.open(sendInfo.whatsappUrl, "_blank", "noopener,noreferrer");
+      const { data } = await apiClient.post("/api/stock-orders/send", { id: sendFor, via });
+      if (via === "email") await showAlertDialog({ title: "Order emailed", message: data?.message || "Sent.", tone: "success" });
+      setSendFor("");
+      setSendInfo(null);
+      onChanged?.();
+    } catch (err) {
+      await showAlertDialog({ title: "Not sent", message: err.response?.data?.error || "Could not send the order.", tone: "danger" });
+    } finally {
+      setSendBusy(false);
+    }
+  };
+
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(sendInfo?.message || "");
+      await showAlertDialog({ title: "Copied", message: "The order is on the clipboard, ready to paste.", tone: "success" });
+    } catch {
+      // Some browsers refuse the clipboard; the text is on screen to select
+    }
   };
 
   /* ─── Adding a product to the order being edited ─────────────── */
@@ -346,6 +395,12 @@ export default function StockOrderList({ orders = [], loading = false, onChanged
                       <td className="py-3 px-2 whitespace-nowrap text-gray-700">{formatOrderDate(order.date || order.createdAt)}</td>
                       <td className="py-3 px-2">
                         <p className="font-medium text-gray-800">{order.supplier || order.vendor?.companyName || "—"}</p>
+                        {order.sentToVendorAt && (
+                          <span className="mt-1 mr-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap" data-sent-badge>
+                            <Send className="w-3 h-3" aria-hidden="true" /> Sent {formatOrderDate(order.sentToVendorAt)}
+                            {order.sentVia?.length ? ` · ${order.sentVia.map((via) => (via === "email" ? "Email" : "WhatsApp")).join(" & ")}` : ""}
+                          </span>
+                        )}
                         {(order.mergedFrom?.length > 0 || order.receiving) && (
                           <div className="mt-1 flex flex-wrap gap-1.5">
                             {order.mergedFrom?.length > 0 && (
@@ -383,6 +438,13 @@ export default function StockOrderList({ orders = [], loading = false, onChanged
                           <button onClick={() => openOrder(order)} className="btn-action btn-action-secondary btn-sm whitespace-nowrap">
                             {isOpen ? "Close" : "View / Edit"}
                           </button>
+                          <button
+                            onClick={() => openSend(order)}
+                            className="btn-action btn-action-secondary btn-sm whitespace-nowrap inline-flex items-center gap-1"
+                            title="Send this order to the vendor by WhatsApp or email"
+                          >
+                            <Send className="w-3.5 h-3.5" aria-hidden="true" /> {sendFor === order._id ? "Close" : "Send"}
+                          </button>
                           {canReceive && (
                           <button
                             onClick={() => receive(order)}
@@ -406,6 +468,40 @@ export default function StockOrderList({ orders = [], loading = false, onChanged
                         </div>
                       </td>
                     </tr>
+
+                    {sendFor === order._id && (
+                      <tr>
+                        <td colSpan={columnCount} className="bg-emerald-50/60 px-4 py-4" data-send-panel>
+                          {!sendInfo ? (
+                            <Loader size="sm" text="Writing the order out..." />
+                          ) : (
+                            <div className="space-y-3">
+                              <p className="text-sm font-semibold text-gray-800">
+                                Send to {sendInfo.vendorName || "the vendor"}
+                                {sendInfo.sentToVendorAt ? <span className="ml-2 text-xs font-normal text-gray-500">(sent before, on {formatOrderDate(sendInfo.sentToVendorAt)})</span> : null}
+                              </p>
+                              <pre className="whitespace-pre-wrap rounded-lg border border-emerald-200 bg-white p-3 text-sm text-gray-800 font-sans" data-send-message>{sendInfo.message}</pre>
+                              <div className="flex flex-wrap gap-2">
+                                <button onClick={() => markSent("whatsapp")} disabled={sendBusy} className="btn-action btn-action-success btn-sm inline-flex items-center gap-1.5 disabled:opacity-50">
+                                  <MessageCircle className="w-4 h-4" aria-hidden="true" /> WhatsApp{sendInfo.phone ? ` (${sendInfo.phone})` : ""}
+                                </button>
+                                {sendInfo.email ? (
+                                  <button onClick={() => markSent("email")} disabled={sendBusy} className="btn-action btn-action-primary btn-sm inline-flex items-center gap-1.5 disabled:opacity-50">
+                                    <Mail className="w-4 h-4" aria-hidden="true" /> {sendBusy ? "Sending…" : `Email ${sendInfo.email}`}
+                                  </button>
+                                ) : (
+                                  <span className="self-center text-xs text-gray-500">No email address on this vendor.</span>
+                                )}
+                                <button onClick={copyMessage} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5">
+                                  <Copy className="w-4 h-4" aria-hidden="true" /> Copy
+                                </button>
+                              </div>
+                              {!sendInfo.phone && <p className="text-xs text-gray-500">No phone number on the vendor: WhatsApp will ask who to send it to.</p>}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )}
 
                     {isOpen && draftLines && (
                       <tr>
