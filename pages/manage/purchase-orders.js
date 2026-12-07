@@ -682,7 +682,18 @@ export default function PurchaseOrdersPage() {
                           {order.direction === "in" ? "+" : "−"}{formatCurrency(order.grandTotal)}
                         </span>
                       ) : (
-                        formatCurrency(order.grandTotal)
+                        <>
+                          {formatCurrency(order.grandTotal)}
+                          {order.orderedTotal != null && Math.abs(Number(order.orderedTotal) - Number(order.grandTotal)) >= 0.01 && (
+                            <span
+                              className="block text-[11px] text-gray-500"
+                              title="What was received came to a different amount from the order, and what was received is what is paid for"
+                              data-ordered-total
+                            >
+                              ordered {formatCurrency(order.orderedTotal)}
+                            </span>
+                          )}
+                        </>
                       )}
                     </td>
                     <td className="text-right whitespace-nowrap tabular-nums">

@@ -11,6 +11,7 @@ import Store from "@/models/Store";
 import StockOrder from "@/models/StockOrder";
 import { derivePaymentState } from "@/lib/purchaseOrders";
 import { sanitizeMultilineText, sanitizePlainText } from "@/lib/textSanitizers";
+import { receivedOrderLines } from "@/lib/receivedOrderLines";
 
 /**
  * The business location a payment belongs to when the order never named one. Money
@@ -39,6 +40,8 @@ function normalizeMovementProducts(products = []) {
       costPrice: Number(product?.costPrice ?? product?.price) || 0,
       expiryDate: product?.expiryDate ? new Date(product.expiryDate) : null,
       notes: sanitizePlainText(product?.notes),
+      // The order line(s) a received line came from, so the order can be rewritten from the receipt
+      poLineIds: (Array.isArray(product?.poLineIds) ? product.poLineIds : []).map(String).filter((lineId) => isValidObjectId(lineId)),
     }))
     .filter((product) => isValidObjectId(product.productId) && product.quantity > 0);
 }
@@ -192,6 +195,25 @@ export default async function handler(req, res) {
         }
         const movementProducts = [...movementProductMap.values()].map(({ value, ...line }) => line);
 
+        // What was received is what is paid for: the order's lines and total rewritten from the
+        // receipt, the order as placed kept on each line
+        let receipt = null;
+        if (requestedProducts.length > 0) {
+          const ids = [...new Set([
+            ...order.products.map((line) => String(line.productId || "")),
+            ...requestedProducts.map((line) => String(line.productId)),
+          ])].filter((productId) => isValidObjectId(productId));
+          const docs = await Product.find({ _id: { $in: ids } })
+            .select("_id name isChildProduct parentProduct packType unitsPerChild qtyPerPack")
+            .lean();
+          const parentIds = docs.filter(isDerivedChild).map((doc) => doc.parentProduct);
+          const parentDocs = parentIds.length
+            ? await Product.find({ _id: { $in: parentIds } }).select("_id name packType qtyPerPack").lean()
+            : [];
+          const productMap = new Map([...docs, ...parentDocs].map((doc) => [String(doc._id), doc]));
+          receipt = receivedOrderLines(order.products, requestedProducts, productMap);
+        }
+
         if (movementProducts.length === 0) {
           return res.status(400).json({ error: "No valid products available to receive" });
         }
@@ -257,6 +279,14 @@ export default async function handler(req, res) {
             }
 
             // 4. Update the PO status within the same transaction
+            if (receipt?.changed) {
+              order.orderedTotal = order.orderedTotal ?? (Number(order.grandTotal) || receipt.orderedTotal);
+              order.products = receipt.lines;
+              order.grandTotal = receipt.total;
+              order.notes = [order.notes, `Received ₦${receipt.total.toLocaleString("en-NG")} of the ₦${order.orderedTotal.toLocaleString("en-NG")} ordered: the order is what was received.`]
+                .filter(Boolean)
+                .join("\n");
+            }
             order.stockMovementId = stockMovement._id;
             order.receivedStatus = "Received";
             order.receivedAt = new Date();

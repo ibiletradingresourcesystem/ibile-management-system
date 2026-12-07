@@ -237,13 +237,20 @@ export default function StockMovementAdd() {
             // A child ordered as singles is received into its pack, converted. It used
             // to be carried over unconverted: 12 singles became 12 cartons.
             const target = await resolveStockTarget(found, poQty);
-            const packNote =
-              supplyPackSize > 1
-                ? `${orderedQty} × ${(poProduct.supplyPackLabel || "pack").toLowerCase()} of ${supplyPackSize}`
-                : "";
+            const packLabel = (poProduct.supplyPackLabel || "pack").toLowerCase();
+            const packNote = supplyPackSize > 1 ? `${orderedQty} × ${packLabel} of ${supplyPackSize}` : "";
+            // The price agreed on the order, per unit booked in: what is paid unless it is changed here
+            const orderValue = orderedQty * (Number(poProduct.price) || 0);
+            const orderCost = orderValue > 0 && target.quantity > 0 ? orderValue / target.quantity : 0;
+            const priceNote = Number(poProduct.price) > 0
+              ? `order price ${formatCurrency(poProduct.price)}${supplyPackSize > 1 ? ` a ${packLabel}` : ""}`
+              : "";
             return {
               target,
-              receivedAs: [packNote, target.from ? `${poQty} × ${target.from.name}` : ""].filter(Boolean).join(" · "),
+              poLineId: poProduct._id ? String(poProduct._id) : "",
+              orderValue,
+              orderCost,
+              receivedAs: [packNote, target.from ? `${poQty} × ${target.from.name}` : "", priceNote].filter(Boolean).join(" · "),
             };
           } catch {
             return { unmatched: unmatchedLine };
@@ -258,10 +265,22 @@ export default function StockMovementAdd() {
           unmatched.push(result.unmatched);
           continue;
         }
-        const { target, receivedAs } = result;
+        const { target, receivedAs, poLineId, orderValue, orderCost } = result;
         const existing = matched.find((line) => line._id === target.product._id && !line.expiryDate);
-        if (existing) existing.quantity += target.quantity;
-        else matched.push(makeLine(target.product, target.quantity, "", { receivedAs }));
+        if (existing) {
+          // Two order lines for one product: one line, at the price the two come to together
+          const value = (Number(existing.costPrice) || 0) * existing.quantity + (orderCost > 0 ? orderValue : (Number(target.product.costPrice) || 0) * target.quantity);
+          existing.quantity += target.quantity;
+          existing.costPrice = existing.quantity > 0 ? value / existing.quantity : existing.costPrice;
+          if (poLineId) existing.poLineIds = [...(existing.poLineIds || []), poLineId];
+        } else {
+          matched.push(makeLine(target.product, target.quantity, "", {
+            receivedAs,
+            poLineIds: poLineId ? [poLineId] : [],
+            // Booked, and paid, at the order's price unless it is changed here
+            ...(orderCost > 0 ? { costPrice: orderCost } : {}),
+          }));
+        }
       }
 
       setLines(matched);
@@ -615,6 +634,8 @@ export default function StockMovementAdd() {
         quantity: line.quantity,
         expiryDate: line.expiryDate || null,
         costPrice: Number(line.costPrice) || 0,
+        // Which order line(s) it came from: the purchase order is rewritten from what is received
+        poLineIds: line.poLineIds || [],
       }));
 
       if (isPurchaseOrderReceipt) {

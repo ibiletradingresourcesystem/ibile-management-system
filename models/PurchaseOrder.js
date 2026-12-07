@@ -11,6 +11,9 @@ const PurchaseOrderProductSchema = new Schema({
   // Units of stock in one ordered pack; 1 when ordered in the product's own unit.
   supplyPackSize: { type: Number, default: 1 },
   supplyPackLabel: { type: String },
+  // As ordered, kept when the line is rewritten from what was received (lib/receivedOrderLines.js)
+  orderedQuantity: { type: Number },
+  orderedTotal: { type: Number },
 });
 
 const PurchaseOrderSchema = new Schema(
@@ -54,6 +57,9 @@ const PurchaseOrderSchema = new Schema(
       required: true,
       default: 0,
     },
+    // The total as ordered, when what was received came to something else: grandTotal is then what
+    // was received, which is what is paid for
+    orderedTotal: { type: Number },
     staff: {
       type: Schema.Types.ObjectId,
       ref: "Staff",
