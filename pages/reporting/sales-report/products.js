@@ -332,7 +332,7 @@ export default function ProductsSales() {
                   does not mean scrolling past every other one to reach it. */}
               <div className="data-table-container max-h-[420px] overflow-y-auto">
                 <table className="data-table">
-                  <thead className="sticky top-0 z-10 bg-white">
+                  <thead className="sticky top-0 z-[5] bg-white">
                     <tr>
                       <th className="px-4 py-3 text-left font-semibold">Rank</th>
                       <th className="px-4 py-3 text-left font-semibold">Product</th>
@@ -400,7 +400,7 @@ export default function ProductsSales() {
                       with hundreds of sales does not stretch the page away. */}
                   <div className="data-table-container max-h-[460px] overflow-y-auto">
                     <table className="data-table">
-                      <thead className="sticky top-0 z-10 bg-white">
+                      <thead className="sticky top-0 z-[5] bg-white">
                         <tr>
                           <th className="px-4 py-3 text-left font-semibold">Date</th>
                           <th className="px-4 py-3 text-left font-semibold">Transaction</th>

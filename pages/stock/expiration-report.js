@@ -336,7 +336,7 @@ export default function ExpirationReport() {
             ) : (
               <div className="overflow-auto max-h-[560px]">
                 <table className="data-table">
-                  <thead className="sticky top-0 z-10 bg-white">
+                  <thead className="sticky top-0 z-[5] bg-white">
                     <tr>
                       <th>Batch</th>
                       <th>Product Name</th>

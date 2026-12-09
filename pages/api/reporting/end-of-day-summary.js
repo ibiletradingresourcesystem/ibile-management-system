@@ -22,7 +22,9 @@ const REPORT_TIME_ZONE = "Africa/Lagos";
  * Get end-of-day analytics - SIMPLIFIED DIRECT DB QUERIES
  * 
  * Query params:
- * - period: "day" | "week" | "month" | "year"
+ * - period: "today" | "yesterday" | "day" | "week" | "thisWeek" | "month" | "thisMonth" | "year" | "thisYear"
+ * - from, to: (optional) trading days picked by hand, "2026-12-01" — from the first's 6am to the
+ *   6am after the last; they take the place of period
  * - locationId: (optional) specific location
  * - storeId: (optional) specific store
  */
@@ -76,6 +78,15 @@ export default async function handler(req, res) {
       dateGte.setFullYear(dateGte.getFullYear() - 1);
     } else if (period === "thisYear") {
       dateGte = tradingDayBounds(`${today.slice(0, 4)}-01-01`).start;
+    }
+
+    // Days picked by hand: one day, or a range of them, as trading days
+    const dayKey = /^\d{4}-\d{2}-\d{2}$/;
+    const { from, to } = req.query;
+    if (dayKey.test(String(from || "")) && dayKey.test(String(to || ""))) {
+      const [first, last] = String(from) <= String(to) ? [String(from), String(to)] : [String(to), String(from)];
+      dateGte = tradingDayBounds(first).start;
+      dateLt = tradingDayBounds(last).end;
     }
 
     filter.closedAt = dateLt ? { $gte: dateGte, $lt: dateLt } : { $gte: dateGte };

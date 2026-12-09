@@ -3,10 +3,12 @@
 import Layout from "@/components/Layout";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { tenderReconciliation } from "@/lib/endOfDayCash";
-import { dayKeyOf, formatDayKey, TRADING_DAY_START_HOUR } from "@/lib/tradingDay";
+import { dayKeyOf, formatDayKey, tradingDayKey, TRADING_DAY_START_HOUR } from "@/lib/tradingDay";
+import { parseCustomRange } from "@/lib/dateFilter";
+import ReportTimeRange from "@/components/ReportTimeRange";
 import { Loader } from "@/components/ui";
 import useProgress from "@/lib/useProgress";
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Line, Bar, Pie } from "react-chartjs-2";
 import {
@@ -36,6 +38,19 @@ ChartJS.register(
   Filler
 );
 
+/** The periods the end-of-day API knows, in the order they are listed; "Pick dates…" comes after. */
+const EOD_PERIODS = [
+  ["today", "Today"],
+  ["yesterday", "Yesterday"],
+  ["day", "Last Day"],
+  ["week", "Last 7 Days"],
+  ["thisWeek", "This Week"],
+  ["month", "Last Month"],
+  ["thisMonth", "This Month"],
+  ["year", "Last Year"],
+  ["thisYear", "This Year"],
+];
+
 export default function EndOfDayReporting() {
   const [summary, setSummary] = useState(null);
   const [reports, setReports] = useState([]);
@@ -45,6 +60,8 @@ export default function EndOfDayReporting() {
   const [selectedLocation, setSelectedLocation] = useState("All");
   const [locations, setLocations] = useState([]);
   const [expandedReportId, setExpandedReportId] = useState(null);
+  // The reports list scrolls inside its card; the open report is brought to its top and focused
+  const listRef = useRef(null);
 
   useEffect(() => {
     fetchLocations();
@@ -53,6 +70,21 @@ export default function EndOfDayReporting() {
   useEffect(() => {
     fetchData();
   }, [period, selectedLocation]);
+
+  // The report being looked at: brought to the top of the list, just under its header, and focused
+  useEffect(() => {
+    if (expandedReportId === null) return;
+    const container = listRef.current;
+    const row = container?.querySelector(`[data-report-row="${CSS.escape(String(expandedReportId))}"]`);
+    if (!container || !row) return;
+    // The list first, whole on screen (it is never taller than two thirds of it), then the report
+    // to the top of the list
+    container.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const headerHeight = container.querySelector("thead")?.offsetHeight || 0;
+    const offset = row.getBoundingClientRect().top - container.getBoundingClientRect().top - headerHeight;
+    container.scrollBy({ top: offset, behavior: "smooth" });
+    row.focus({ preventScroll: true });
+  }, [expandedReportId]);
 
   async function fetchLocations() {
     try {
@@ -74,8 +106,12 @@ export default function EndOfDayReporting() {
       start();
       const locationId = selectedLocation !== "All" ? selectedLocation : "";
       const locationParam = locationId ? `&locationId=${locationId}` : "";
+      // Days picked by hand go as from/to; anything else as the period it names
+      const picked = parseCustomRange(period);
+      const periodParam = picked ? `from=${picked.from}&to=${picked.to}` : `period=${period}`;
       onFetch();
-      const res = await fetch(`/api/reporting/end-of-day-summary?period=${period}${locationParam}`);
+      setExpandedReportId(null);
+      const res = await fetch(`/api/reporting/end-of-day-summary?${periodParam}${locationParam}`);
       const data = await res.json();
 
       onProcess();
@@ -115,6 +151,28 @@ export default function EndOfDayReporting() {
       </Layout>
     );
   }
+
+  // The trading days the list covers, for its heading
+  const firstDay = summary.dateRange?.from ? tradingDayKey(summary.dateRange.from) : null;
+  const lastDay = summary.dateRange?.to ? tradingDayKey(new Date(new Date(summary.dateRange.to).getTime() - 1)) : null;
+  const rangeLabel = firstDay && lastDay
+    ? firstDay === lastDay ? formatDayKey(firstDay) : `${formatDayKey(firstDay)} – ${formatDayKey(lastDay)}`
+    : "";
+
+  // Arrow keys move to the next or previous report and open it; Enter or Space opens and closes
+  const openReport = (key) => setExpandedReportId((current) => (current === key ? null : key));
+  const onReportKey = (event, index, key) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openReport(key);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = reports[index + (event.key === "ArrowDown" ? 1 : -1)];
+      if (next) setExpandedReportId(next._id || index + (event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Escape") {
+      setExpandedReportId(null);
+    }
+  };
 
   // Prepare chart data
   const dailyData = summary.dailyData || [];
@@ -194,25 +252,17 @@ export default function EndOfDayReporting() {
           {/* Filters */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 md:mb-6">
             <div className="form-group">
-              <label className="form-label">Period</label>
-              <select
+              <ReportTimeRange
+                label="Period"
                 value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-                className="form-select"
-              >
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="day">Last Day</option>
-                <option value="week">Last 7 Days</option>
-                <option value="thisWeek">This Week</option>
-                <option value="month">Last Month</option>
-                <option value="thisMonth">This Month</option>
-                <option value="year">Last Year</option>
-                <option value="thisYear">This Year</option>
-              </select>
-              <p className="text-xs text-gray-500 mt-1">
-                Days run {TRADING_DAY_START_HOUR}am to {TRADING_DAY_START_HOUR}am: a till closed before {TRADING_DAY_START_HOUR}am counts for the day before.
-              </p>
+                onChange={setPeriod}
+                periods={EOD_PERIODS}
+                hint={(
+                  <p className="text-xs text-gray-500 mt-1">
+                    Pick dates for one day (both the same) or a range. Days run {TRADING_DAY_START_HOUR}am to {TRADING_DAY_START_HOUR}am: a till closed before {TRADING_DAY_START_HOUR}am counts for the day before.
+                  </p>
+                )}
+              />
             </div>
 
             <div className="form-group">
@@ -396,12 +446,17 @@ export default function EndOfDayReporting() {
             )}
           </div>
 
-          {/* Recent Reports Table */}
+          {/* Every report for the period, scrolling inside the card rather than stretching it */}
           <div className="content-card">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Recent Reports</h2>
-            <div className="data-table-container">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-semibold text-gray-900">
+                Reports <span className="text-sm font-normal text-gray-500" data-report-count>({reports.length})</span>
+              </h2>
+              {rangeLabel && <p className="text-sm text-gray-500" data-report-range>{rangeLabel}</p>}
+            </div>
+            <div ref={listRef} className="data-table-container max-h-[65vh] overflow-y-auto overscroll-contain" data-report-list>
               <table className="data-table min-w-[900px]">
-                <thead>
+                <thead className="sticky top-0 z-[5] bg-white">
                   <tr>
                     <th className="whitespace-nowrap">Trading day</th>
                     <th className="whitespace-nowrap">Location</th>
@@ -421,17 +476,26 @@ export default function EndOfDayReporting() {
                         <p className="text-sm mt-1">Try adjusting your period or location filter</p>
                       </td>
                     </tr>
-                  ) : reports.slice(0, 20).map((report, idx) => {
+                  ) : reports.map((report, idx) => {
                     const reportKey = report._id || idx;
                     const reportVariance = Number(report.variance || 0);
                     const reportStatus = Math.abs(reportVariance) < 1 ? "RECONCILED" : "VARIANCE_NOTED";
+                    const isOpen = expandedReportId === reportKey;
 
                     return (
                     <Fragment key={reportKey}>
                       <tr
-                        onClick={() => setExpandedReportId(expandedReportId === reportKey ? null : reportKey)}
-                        className={`cursor-pointer hover:bg-gray-50 transition ${
-                          reportStatus === "VARIANCE_NOTED" ? "bg-yellow-50" : ""
+                        data-report-row={String(reportKey)}
+                        tabIndex={0}
+                        aria-expanded={isOpen}
+                        onClick={() => openReport(reportKey)}
+                        onKeyDown={(event) => onReportKey(event, idx, reportKey)}
+                        className={`cursor-pointer transition outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 ${
+                          isOpen
+                            ? "bg-sky-50 font-medium ring-2 ring-inset ring-sky-400"
+                            : reportStatus === "VARIANCE_NOTED"
+                              ? "bg-yellow-50 hover:bg-yellow-100"
+                              : "hover:bg-gray-50"
                         }`}
                       >
                         <td className="whitespace-nowrap">
@@ -478,9 +542,9 @@ export default function EndOfDayReporting() {
                           </span>
                         </td>
                       </tr>
-                      {expandedReportId === reportKey && (
-                        <tr className="bg-gray-50">
-                          <td colSpan={8} className="px-6 py-4">
+                      {isOpen && (
+                        <tr className="bg-sky-50/70" data-report-detail>
+                          <td colSpan={8} className="px-6 py-4 border-l-4 border-sky-400">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white rounded-lg p-4 border border-gray-200 shadow-sm">
                               {/* The session: when, who, and the float that stays in the drawer */}
                               <div className="md:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">

@@ -1359,7 +1359,7 @@ function TopProductsTable({ products, comparisonLabel, onViewMore }) {
       <div className="overflow-auto flex-1 min-h-0">
         <table className="w-full text-xs">
           {/* Stays put while the rows scroll */}
-          <thead className="sticky top-0 z-10 bg-gray-50">
+          <thead className="sticky top-0 z-[5] bg-gray-50">
             <tr className="border-b border-gray-100 bg-gray-50">
               <th className="px-4 py-2.5 text-left font-semibold text-gray-500 w-8">#</th>
               <th className="px-3 py-2.5 text-left font-semibold text-gray-500">PRODUCT</th>
