@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
+import { blockEnterSubmit, productForEnter } from "@/lib/scanEntry";
 
 export default function PettyCashVendorForm({ onSubmit, editingVendor, onCancel }) {
   const [form, setForm] = useState(
@@ -117,7 +118,8 @@ export default function PettyCashVendorForm({ onSubmit, editingVendor, onCancel 
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-xl border p-5 space-y-4">
+    // A scanner's Enter fills a box, it does not save the vendor: the Save button does
+    <form onSubmit={handleSubmit} onKeyDown={blockEnterSubmit} className="bg-white rounded-xl border p-5 space-y-4">
       <h3 className="font-bold text-base">
         {editingVendor ? "Edit Vendor" : "Add Petty Cash Vendor"}
       </h3>
@@ -235,7 +237,15 @@ export default function PettyCashVendorForm({ onSubmit, editingVendor, onCancel 
             type="text"
             value={productSearch}
             onChange={(e) => setProductSearch(e.target.value)}
-            placeholder="Search products to add..."
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              // A scanned barcode adds its product, as a click on it would
+              e.preventDefault();
+              const existing = new Set(form.products.map((p) => linkedId(p)));
+              const match = productForEnter(e.currentTarget.value, productResults, allProducts.filter((p) => !existing.has(String(p._id))));
+              if (match) addProduct(match);
+            }}
+            placeholder="Search or scan products to add..."
             className="w-full border rounded px-3 py-2 text-sm"
           />
           {productResults.length > 0 && (

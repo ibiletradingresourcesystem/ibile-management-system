@@ -13,6 +13,7 @@ import {
   orderLineToStock,
 } from "@/lib/supplyPacks";
 import useProgress from "@/lib/useProgress";
+import { blockEnterSubmit, productForEnter } from "@/lib/scanEntry";
 import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog } from "@/lib/dialogs";
 import { formatCurrency } from "@/lib/format";
@@ -763,6 +764,7 @@ export default function VendorsPage() {
             <form
               ref={orderFormRef}
               onSubmit={handleOrderFormSubmit}
+              onKeyDown={blockEnterSubmit}
               className="bg-white p-3 sm:p-6 rounded shadow space-y-4 sm:space-y-6"
             >
               {/* Vendor Info Header */}
@@ -1096,7 +1098,8 @@ export default function VendorsPage() {
             {/* The vendor's details stay put on the left; the products they supply scroll on the
                 right, so a vendor with 30 products does not push the details off the screen. On a
                 phone the two stack, and the product list still scrolls in its own box. */}
-            <form onSubmit={handleSave} className="flex-1 min-h-0 flex flex-col">
+            {/* A scanner's Enter fills a box, it does not save the vendor: Save does */}
+            <form onSubmit={handleSave} onKeyDown={blockEnterSubmit} className="flex-1 min-h-0 flex flex-col">
               <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="p-5 space-y-4 lg:overflow-y-auto lg:border-r border-gray-200">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1218,6 +1221,16 @@ export default function VendorsPage() {
                             onFocus={() => {
                               setProductSearchValue(i, vp.productName || "");
                               setActiveProductDropdown(i);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return;
+                              // A scanned barcode picks its product, as a click on it would
+                              e.preventDefault();
+                              const match = productForEnter(e.currentTarget.value, filteredOptions, allProducts);
+                              if (!match) return;
+                              updateVendorProduct(i, "product", match._id);
+                              setProductSearchValue(i, match.name || "");
+                              setActiveProductDropdown(null);
                             }}
                             onBlur={() => setTimeout(() => setActiveProductDropdown(null), 200)}
                             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"

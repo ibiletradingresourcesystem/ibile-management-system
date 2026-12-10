@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { PERIOD_OPTIONS, periodLabel, periodRange } from "@/lib/periodFilter";
 import { apiClient } from "@/lib/api-client";
+import { blockEnterSubmit } from "@/lib/scanEntry";
 import { CheckCircle } from "lucide-react";
 import { showAlertDialog, showConfirmDialog } from "@/lib/dialogs";
 import { useAuth } from "@/lib/useAuth";
@@ -665,6 +666,8 @@ export default function PettyCashTransactionPanel({
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmit}
+            // A scanner's Enter fills a box, it does not send the order: the Submit button does
+            onKeyDown={blockEnterSubmit}
             className="bg-white rounded-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl"
           >
             <h3 className="font-bold text-lg mb-4">New Petty Cash Order</h3>
