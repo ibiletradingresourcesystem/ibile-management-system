@@ -23,6 +23,9 @@ const MarketListItemSchema = new Schema(
 
     quantity: { type: Number, default: 1, min: 0 },
     unit: { type: String, trim: true, default: "" },
+    // The product's own units in one of these when it was added (null: not recorded). Kept here
+    // because another vendor's basket, or this one's later on, may hold a different number
+    unitSize: { type: Number, default: null },
     note: { type: String, trim: true, default: "" },
 
     // "staff": added by a person; "low-stock": added because the product fell to its minimum;

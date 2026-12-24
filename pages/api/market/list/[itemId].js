@@ -75,6 +75,7 @@ export default async function handler(req, res) {
             productId: item.product,
             productName: item.name,
             unit: item.unit,
+            unitSize: item.unitSize || 1,
             favourite: Boolean(body.rememberVendor) || !hadVendor,
           });
         }

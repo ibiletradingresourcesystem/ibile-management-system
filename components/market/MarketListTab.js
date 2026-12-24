@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Trash2, StickyNote, Sparkles, ClipboardList, Store, Wand2 } from "lucide-react";
+import { ArrowRightLeft, Plus, Search, Trash2, StickyNote, Sparkles, ClipboardList, Store, Wand2 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog, showPromptDialog } from "@/lib/dialogs";
 import { Loader } from "@/components/ui";
-import { groupMarketItems, NO_VENDOR, vendorChoices, vendorStops } from "./marketGroups";
+import { groupMarketItems, NO_VENDOR, unitLabel, vendorChoices, vendorStops } from "./marketGroups";
 import VendorStepper from "./VendorStepper";
 
 const errorText = (error, fallback) => error?.response?.data?.error || error?.message || fallback;
@@ -322,8 +322,11 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
               <div key={section.key} className="border-b theme-border-soft last:border-b-0">
                 <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-gray-500">{section.name}</p>
                 {section.vendors.map((vendor) => (
-                  <div key={vendor.key} className="px-4 pb-3 pt-1">
-                    <p className="text-sm font-semibold text-gray-800">{vendor.name}</p>
+                  <div key={vendor.key} className="px-4 pb-2 pt-1">
+                    <p className="flex items-baseline justify-between gap-3 border-b theme-border-soft pb-1.5 text-sm font-semibold text-gray-800">
+                      {vendor.name}
+                      <span className="text-xs font-normal text-gray-500">{vendor.items.length} item{vendor.items.length === 1 ? "" : "s"}</span>
+                    </p>
                     <ul className="divide-y divide-gray-100">
                       {vendor.items.map((item) => (
                         <ItemRow key={item._id} item={item} vendors={vendors} onQuantity={(quantity) => updateItem(item, { quantity })} onVendor={(id) => changeVendor(item, id)} onNote={() => editNote(item)} onRemove={() => removeItem(item)} />
@@ -548,24 +551,48 @@ function ItemRow({ item, vendors, onQuantity, onVendor, onNote, onRemove }) {
     if (value !== Number(item.quantity)) onQuantity(value);
   };
 
+  const vendorOptions = (
+    <>
+      <option value="">{item.product ? "Pick a vendor…" : "Any vendor"}</option>
+      {listing.length > 0 && (
+        <optgroup label="Sells it">
+          {listing.map((vendor) => (
+            <option key={vendor._id} value={vendor._id}>{vendor.name}{marketOf(vendor)}</option>
+          ))}
+        </optgroup>
+      )}
+      {rest.length > 0 && (
+        <optgroup label={listing.length ? "Other vendors" : "Vendors"}>
+          {rest.map((vendor) => (
+            <option key={vendor._id} value={vendor._id}>{vendor.name}{marketOf(vendor)}</option>
+          ))}
+        </optgroup>
+      )}
+    </>
+  );
+  const details = [
+    item.reason && item.source !== "staff" ? item.reason : "",
+    item.note ? `“${item.note}”` : "",
+    item.addedBy && item.source === "staff" ? `by ${item.addedBy}` : "",
+  ].filter(Boolean);
+
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
-      <div className="min-w-[10rem] flex-1">
-        <p className="font-medium leading-snug text-gray-900">{item.name}</p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-          {item.source === "low-stock" && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">Low stock</span>}
-          {item.source === "auto" && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Auto</span>}
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 hover:bg-gray-50 sm:flex-nowrap">
+      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <p className="text-sm font-medium leading-snug text-gray-900">{item.name}</p>
+          {item.source === "low-stock" && <span className="rounded-full bg-amber-50 px-1.5 text-[11px] font-semibold text-amber-700">Low stock</span>}
+          {item.source === "auto" && <span className="rounded-full bg-emerald-50 px-1.5 text-[11px] font-semibold text-emerald-700">Auto</span>}
           {item.onSupplierOrder && (
-            <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700" title="A supplier vendor already has this on order">
+            <span className="rounded-full bg-sky-50 px-1.5 text-[11px] font-semibold text-sky-700" title="A supplier vendor already has this on order">
               Ordered from {item.onSupplierOrder}
             </span>
           )}
-          {item.note && <span className="text-gray-500">“{item.note}”</span>}
-          {item.addedBy && item.source === "staff" && <span className="text-gray-400">by {item.addedBy}</span>}
         </div>
-        {item.reason && item.source !== "staff" && <p className="mt-0.5 text-xs text-gray-500">{item.reason}</p>}
+        {details.length > 0 && <p className="text-xs leading-snug text-gray-500">{details.join(" · ")}</p>}
       </div>
-      <div className="flex items-center gap-1.5">
+      {/* Fixed widths, so quantities line up down the list */}
+      <div className="flex shrink-0 items-center gap-2">
         <input
           type="number"
           min="0"
@@ -576,33 +603,34 @@ function ItemRow({ item, vendors, onQuantity, onVendor, onNote, onRemove }) {
           onBlur={commit}
           onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
           aria-label={`Quantity of ${item.name}`}
-          className="form-input !w-20 !py-1.5 text-center"
+          className="form-input !w-16 !px-2 !py-1 text-center font-semibold"
         />
-        {item.unit && <span className="text-sm text-gray-500">{item.unit}</span>}
+        <span className="w-24 truncate text-sm text-gray-500" title={unitLabel(item)}>{unitLabel(item)}</span>
       </div>
-      <select
-        value={item.vendor || ""}
-        onChange={(event) => onVendor(event.target.value)}
-        aria-label={`Market vendor for ${item.name}`}
-        className="form-select !w-auto !py-1.5 max-w-[13rem] text-sm"
-      >
-        <option value="">{item.product ? "Pick a vendor…" : "Any vendor"}</option>
-        {listing.length > 0 && (
-          <optgroup label="Sells it">
-            {listing.map((vendor) => (
-              <option key={vendor._id} value={vendor._id}>{vendor.name}{marketOf(vendor)}</option>
-            ))}
-          </optgroup>
+      <div className="ml-auto flex shrink-0 items-center">
+        {item.vendor ? (
+          // Already under its vendor's name: only an icon, which opens the list of vendors
+          <span className="relative inline-flex rounded-lg p-2 text-gray-500 focus-within:ring-2 focus-within:ring-sky-500 hover:bg-gray-100" title="Move to another vendor">
+            <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
+            <select
+              value={item.vendor}
+              onChange={(event) => onVendor(event.target.value)}
+              aria-label={`Market vendor for ${item.name}`}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            >
+              {vendorOptions}
+            </select>
+          </span>
+        ) : (
+          <select
+            value=""
+            onChange={(event) => onVendor(event.target.value)}
+            aria-label={`Market vendor for ${item.name}`}
+            className="form-select !w-auto max-w-[11rem] !py-1 text-sm"
+          >
+            {vendorOptions}
+          </select>
         )}
-        {rest.length > 0 && (
-          <optgroup label={listing.length ? "Other vendors" : "Vendors"}>
-            {rest.map((vendor) => (
-              <option key={vendor._id} value={vendor._id}>{vendor.name}{marketOf(vendor)}</option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-      <div className="flex items-center gap-1">
         <button type="button" onClick={onNote} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label={`Note for ${item.name}`} title="Add a note">
           <StickyNote className="h-4 w-4" aria-hidden="true" />
         </button>

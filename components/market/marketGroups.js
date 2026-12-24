@@ -97,11 +97,18 @@ export function vendorStops(items = [], markets = [], vendors = []) {
   return sorted;
 }
 
-/** "2 baskets", "1", "1.5 kg" */
+/** What one of the quantity is: "Pack of 12", "basket", "of 12" where the unit has no name, or "". */
+export function unitLabel(item) {
+  const size = Number(item.unitSize) || 1;
+  return [item.unit, size > 1 ? `of ${parseFloat(size.toFixed(2))}` : ""].filter(Boolean).join(" ");
+}
+
+/** "2 basket", "1", "1.5 kg", "1 Pack of 12", "1 × 12" */
 export function quantityLabel(item) {
-  const quantity = Number(item.quantity || 0);
-  const text = String(parseFloat(quantity.toFixed(2)));
-  return item.unit ? `${text} ${item.unit}` : text;
+  const text = String(parseFloat(Number(item.quantity || 0).toFixed(2)));
+  const unit = unitLabel(item);
+  if (!item.unit && unit) return `${text} × ${unit.slice(3)}`;
+  return unit ? `${text} ${unit}` : text;
 }
 
 /** Market vendors that list this product first, then everyone else in the same market, then the rest. */

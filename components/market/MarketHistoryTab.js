@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import { ArrowLeft, Check, X, Printer, RotateCcw, PackagePlus, ClipboardList } from "lucide-react";
+import { ArrowLeft, Check, X, Copy, Printer, RotateCcw, PackagePlus, ClipboardList } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog } from "@/lib/dialogs";
-import { formatCurrency } from "@/lib/format";
+import { showToastMessage } from "@/lib/toast-state";
 import { Loader } from "@/components/ui";
 import { groupMarketItems, quantityLabel, vendorStops } from "./marketGroups";
 import VendorStepper from "./VendorStepper";
@@ -158,12 +158,31 @@ function ListDetail({ listId, setup, onBack, onCarried }) {
     router.push(`/products/new?name=${encodeURIComponent(item.name)}&returnTo=${encodeURIComponent(back)}`);
   };
 
+  // Product names and quantities only, as text to paste into a message
+  const copy = async () => {
+    const lines = [];
+    const add = (title, entries) => {
+      if (entries.length) lines.push("", title, ...entries.map((item) => `${item.name} - ${quantityLabel(item)}${item.note ? ` (${item.note})` : ""}`));
+    };
+    for (const block of groups) {
+      for (const section of block.sections) for (const vendor of section.vendors) add(vendor.name, vendor.items);
+      add("No market vendor yet", block.noVendor);
+      add("Others", block.others);
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join("\n").trim());
+      showToastMessage({ title: "Market", text: "List copied: paste it into a message", fallbackTone: "success" });
+    } catch {
+      showAlertDialog({ title: "Not copied", message: "This browser did not allow copying. Print the list instead.", tone: "warning" });
+    }
+  };
+
   const print = () => {
     const rows = groups
       .map((block) => {
         const vendorRows = (vendor) =>
           vendor.items
-            .map((item) => `<tr><td class="box">☐</td><td>${escapeHtml(item.name)}${item.note ? ` <i>(${escapeHtml(item.note)})</i>` : ""}</td><td class="qty">${escapeHtml(quantityLabel(item))}</td><td class="price">${item.lastPrice ? escapeHtml(formatCurrency(item.lastPrice)) : ""}</td><td class="paid"></td></tr>`)
+            .map((item) => `<tr><td>${escapeHtml(item.name)}${item.note ? ` <i>(${escapeHtml(item.note)})</i>` : ""}</td><td class="qty">${escapeHtml(quantityLabel(item))}</td></tr>`)
             .join("");
         const sections = block.sections
           .map((section) => `<h3>${escapeHtml(section.name)}</h3>${section.vendors.map((vendor) => `<h4>${escapeHtml(vendor.name)}</h4><table>${vendorRows(vendor)}</table>`).join("")}`)
@@ -185,10 +204,10 @@ h2{font-size:15px;margin:16px 0 4px;border-bottom:2px solid #111}
 h3{font-size:12px;margin:10px 0 2px;text-transform:uppercase;color:#444}
 h4{font-size:13px;margin:6px 0 2px}
 table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-bottom:1px solid #ddd;vertical-align:top}
-td.box{width:18px}td.qty{width:90px;text-align:right}td.price{width:90px;text-align:right;color:#555}td.paid{width:90px;border-bottom:1px solid #111}
+td.qty{width:150px;text-align:right;font-weight:bold;white-space:nowrap}
 </style></head><body>
 <h1>Market list #${list.number} · ${escapeHtml(listScope(list))}${stop && stop.name !== list.vendorName ? ` · ${escapeHtml(stop.name)}` : ""}</h1>
-<p class="sub">${escapeHtml(when(list.createdAt))}${list.generatedBy ? ` · by ${escapeHtml(list.generatedBy)}` : ""} · ${shown.length} item${shown.length === 1 ? "" : "s"} · last price shown, paid left blank</p>
+<p class="sub">${escapeHtml(when(list.createdAt))}${list.generatedBy ? ` · by ${escapeHtml(list.generatedBy)}` : ""} · ${shown.length} item${shown.length === 1 ? "" : "s"}</p>
 ${rows}
 <script>window.onload=function(){window.print();}</script></body></html>`);
     win.document.close();
@@ -197,16 +216,12 @@ ${rows}
   if (loading || !list) return <div className="content-card"><Loader size="sm" text="Opening the market list…" /></div>;
 
   const rowFor = (item) => (
-    <li key={item._id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 py-2 ${item.status === "bought" ? "opacity-60" : ""}`}>
-      <div className="min-w-[10rem] flex-1">
-        <p className={`font-medium leading-snug ${item.status === "bought" ? "text-gray-500 line-through" : "text-gray-900"}`}>{item.name}</p>
-        <p className="text-xs text-gray-500">
-          {quantityLabel(item)}
-          {item.lastPrice ? ` · last ${formatCurrency(item.lastPrice)}` : ""}
-          {item.note ? ` · “${item.note}”` : ""}
-          {item.status === "unavailable" ? " · not there" : ""}
-        </p>
+    <li key={item._id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 ${item.status === "bought" ? "opacity-60" : ""}`}>
+      <div className="min-w-[8rem] flex-1">
+        <p className={`text-sm font-medium leading-snug ${item.status === "bought" ? "text-gray-500 line-through" : "text-gray-900"}`}>{item.name}</p>
+        {item.note && <p className="text-xs text-gray-500">“{item.note}”</p>}
       </div>
+      <p className="shrink-0 text-right text-sm font-semibold text-gray-900 sm:w-32">{quantityLabel(item)}</p>
       {!item.product && (
         <button type="button" onClick={() => addToSystem(item)} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5">
           <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" /> Add to system
@@ -244,6 +259,9 @@ ${rows}
             <p className="font-semibold text-gray-900">Market list #{list.number} · {listScope(list)}</p>
             <p className="text-sm text-gray-500">{when(list.createdAt)}{list.generatedBy ? ` · by ${list.generatedBy}` : ""} · {bought} of {items.length} bought</p>
           </div>
+          <button type="button" onClick={copy} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5">
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
+          </button>
           <button type="button" onClick={print} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5">
             <Printer className="h-3.5 w-3.5" aria-hidden="true" /> {stop ? `Print ${stop.name}` : "Print"}
           </button>
