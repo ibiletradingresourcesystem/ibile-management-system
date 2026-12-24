@@ -60,6 +60,43 @@ export function groupMarketItems(items = [], markets = []) {
     }));
 }
 
+/** The stop for items with no vendor. */
+export const NO_VENDOR = "none";
+
+/**
+ * The vendors to go through one by one, in walking order, each with its items; items with no vendor
+ * come last. `vendors` are given a stop even with nothing on the list yet.
+ */
+export function vendorStops(items = [], markets = [], vendors = []) {
+  const stops = new Map();
+  const add = (key, name, marketId, sectionId) => {
+    const marketIndex = markets.findIndex((market) => String(market._id) === String(marketId));
+    const section = (markets[marketIndex]?.sections || []).find((entry) => String(entry._id) === String(sectionId));
+    stops.set(key, {
+      key,
+      name,
+      sectionName: section?.name || "",
+      order: [marketIndex < 0 ? 999 : marketIndex, section ? Number(section.order || 0) : 1000],
+      items: [],
+    });
+  };
+  for (const vendor of vendors) {
+    if (vendor.isActive !== false) add(String(vendor._id), vendor.name, vendor.market, vendor.section);
+  }
+  const loose = [];
+  for (const item of items) {
+    if (!item.vendor) {
+      loose.push(item);
+      continue;
+    }
+    if (!stops.has(item.vendor)) add(item.vendor, item.vendorName || "Vendor", item.market, item.section);
+    stops.get(item.vendor).items.push(item);
+  }
+  const sorted = [...stops.values()].sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || byName(a, b));
+  if (loose.length) sorted.push({ key: NO_VENDOR, name: "No vendor yet", sectionName: "", order: [9999, 0], items: loose });
+  return sorted;
+}
+
 /** "2 baskets", "1", "1.5 kg" */
 export function quantityLabel(item) {
   const quantity = Number(item.quantity || 0);

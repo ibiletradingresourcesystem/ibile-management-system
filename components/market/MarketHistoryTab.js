@@ -5,19 +5,22 @@ import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog } from "@/lib/dialogs";
 import { formatCurrency } from "@/lib/format";
 import { Loader } from "@/components/ui";
-import { groupMarketItems, quantityLabel } from "./marketGroups";
+import { groupMarketItems, quantityLabel, vendorStops } from "./marketGroups";
+import VendorStepper from "./VendorStepper";
 
 const errorText = (error, fallback) => error?.response?.data?.error || error?.message || fallback;
 const when = (value) =>
   value
     ? new Date(value).toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
     : "";
+const listScope = (list) => [list.marketName || (list.vendorName ? "" : "All markets"), list.vendorName].filter(Boolean).join(" · ");
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
- * The market lists generated so far (the last 4). One opens as the list to take to the market:
- * sorted by market, section and vendor, printable, with each item ticked off as bought or not there.
+ * The market lists generated so far (the last 4, and of each vendor's own). One opens as the list to
+ * take to the market: sorted by market, section and vendor, or one vendor at a time, printable, with
+ * each item ticked off as bought or not there.
  */
 export default function MarketHistoryTab({ setup, openListId, onListChange, onCarried }) {
   const [lists, setLists] = useState([]);
@@ -54,7 +57,7 @@ export default function MarketHistoryTab({ setup, openListId, onListChange, onCa
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-gray-500">The last 4 market lists are kept; older ones are removed by themselves.</p>
+      <p className="text-sm text-gray-500">The last 4 market lists are kept, and the last 4 made for each vendor; older ones are removed by themselves.</p>
       {lists.map((list) => {
         const bought = list.counts?.bought || 0;
         const unavailable = list.counts?.unavailable || 0;
@@ -67,7 +70,7 @@ export default function MarketHistoryTab({ setup, openListId, onListChange, onCa
           >
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-gray-900">
-                Market list #{list.number} <span className="font-normal text-gray-500">· {list.marketName || "All markets"}</span>
+                Market list #{list.number} <span className="font-normal text-gray-500">· {listScope(list)}</span>
               </p>
               <p className="text-sm text-gray-500">{when(list.createdAt)}{list.generatedBy ? ` · by ${list.generatedBy}` : ""}</p>
             </div>
@@ -90,6 +93,7 @@ function ListDetail({ listId, setup, onBack, onCarried }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [vendorFilter, setVendorFilter] = useState("all");
   const backRef = useRef(onBack);
   backRef.current = onBack;
 
@@ -111,7 +115,11 @@ function ListDetail({ listId, setup, onBack, onCarried }) {
     load();
   }, [load]);
 
-  const groups = useMemo(() => groupMarketItems(items, setup.markets || []), [items, setup.markets]);
+  const stops = useMemo(() => vendorStops(items, setup.markets || []), [items, setup.markets]);
+  const stop = stops.find((entry) => entry.key === vendorFilter) || null;
+  const shown = stop ? stop.items : items;
+  const groups = useMemo(() => groupMarketItems(shown, setup.markets || []), [shown, setup.markets]);
+  const boughtOf = (entry) => `${entry.items.filter((item) => item.status === "bought").length} of ${entry.items.length} bought`;
   const bought = items.filter((item) => item.status === "bought").length;
   const notBought = items.filter((item) => item.status !== "bought").length;
 
@@ -179,8 +187,8 @@ h4{font-size:13px;margin:6px 0 2px}
 table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-bottom:1px solid #ddd;vertical-align:top}
 td.box{width:18px}td.qty{width:90px;text-align:right}td.price{width:90px;text-align:right;color:#555}td.paid{width:90px;border-bottom:1px solid #111}
 </style></head><body>
-<h1>Market list #${list.number} · ${escapeHtml(list.marketName || "All markets")}</h1>
-<p class="sub">${escapeHtml(when(list.createdAt))}${list.generatedBy ? ` · by ${escapeHtml(list.generatedBy)}` : ""} · ${items.length} items · last price shown, paid left blank</p>
+<h1>Market list #${list.number} · ${escapeHtml(listScope(list))}${stop && stop.name !== list.vendorName ? ` · ${escapeHtml(stop.name)}` : ""}</h1>
+<p class="sub">${escapeHtml(when(list.createdAt))}${list.generatedBy ? ` · by ${escapeHtml(list.generatedBy)}` : ""} · ${shown.length} item${shown.length === 1 ? "" : "s"} · last price shown, paid left blank</p>
 ${rows}
 <script>window.onload=function(){window.print();}</script></body></html>`);
     win.document.close();
@@ -233,11 +241,11 @@ ${rows}
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-gray-900">Market list #{list.number} · {list.marketName || "All markets"}</p>
+            <p className="font-semibold text-gray-900">Market list #{list.number} · {listScope(list)}</p>
             <p className="text-sm text-gray-500">{when(list.createdAt)}{list.generatedBy ? ` · by ${list.generatedBy}` : ""} · {bought} of {items.length} bought</p>
           </div>
           <button type="button" onClick={print} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5">
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" /> Print
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" /> {stop ? `Print ${stop.name}` : "Print"}
           </button>
           {notBought > 0 && (
             <button type="button" onClick={carryOver} disabled={busy} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5 disabled:opacity-50">
@@ -245,6 +253,11 @@ ${rows}
             </button>
           )}
         </div>
+        {stops.length > 1 && (
+          <div className="mt-3 border-t theme-border-soft pt-3">
+            <VendorStepper stops={stops} value={stop?.key || "all"} onChange={setVendorFilter} countLabel={boughtOf} />
+          </div>
+        )}
       </div>
 
       {groups.map((block) => (

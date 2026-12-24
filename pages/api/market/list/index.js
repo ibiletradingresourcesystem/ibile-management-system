@@ -3,8 +3,8 @@
  *
  * GET  — its items (low-stock items brought up to date first), each with its vendor, section and
  *        market, and the supplier vendor that already has the product on order, if any.
- * POST { productId?, name?, quantity, unit?, note?, marketId?, vendorId? } — add to it: a product
- *        from the system, or (no productId) anything typed, as an "other" item.
+ * POST { productId?, name?, quantity, unit?, note?, marketId?, vendorId?, remember? } — add to it: a
+ *        product from the system, or (no productId) anything typed, as an "other" item.
  */
 import MarketListItem from "@/models/MarketListItem";
 import { addItem, describeItems, productsOnSupplierOrder, refreshLowStock } from "@/lib/market";

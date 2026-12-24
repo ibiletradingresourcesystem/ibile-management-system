@@ -1,7 +1,7 @@
 /**
  * API: /api/market/history
  *
- * GET — the generated market lists kept (the latest 4), newest first, with how far each got.
+ * GET — the generated market lists kept (the latest 4, and of each vendor's own), newest first, with how far each got.
  */
 import MarketList from "@/models/MarketList";
 import MarketListItem from "@/models/MarketListItem";

@@ -6,7 +6,7 @@
  *     goes to them on every list from now on
  *   - productId: an "other" item that has been made a product in the system
  *   - status: "bought", "unavailable" or "pending", ticked at the market
- * DELETE — off the list. A low-stock item is only hidden, so it is not added straight back.
+ * DELETE — off the list. One added by itself is only hidden, so it is not added straight back.
  */
 import mongoose from "mongoose";
 import MarketListItem from "@/models/MarketListItem";
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     if (!item) return res.status(404).json({ error: "That item is no longer on the list" });
 
     if (req.method === "DELETE") {
-      if (item.open && item.source === "low-stock") {
+      if (item.open && item.source !== "staff") {
         item.dismissed = true;
         await item.save();
       } else {

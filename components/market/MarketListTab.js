@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Trash2, StickyNote, Sparkles, ClipboardList, Store } from "lucide-react";
+import { Plus, Search, Trash2, StickyNote, Sparkles, ClipboardList, Store, Wand2 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { showAlertDialog, showConfirmDialog, showPromptDialog } from "@/lib/dialogs";
 import { Loader } from "@/components/ui";
-import { groupMarketItems, vendorChoices } from "./marketGroups";
+import { groupMarketItems, NO_VENDOR, vendorChoices, vendorStops } from "./marketGroups";
+import VendorStepper from "./VendorStepper";
 
 const errorText = (error, fallback) => error?.response?.data?.error || error?.message || fallback;
 
+const FILL_DAYS = [3, 7, 14, 30];
+
+/** What filling the list did, in a sentence or two. */
+function fillSummary(result, who) {
+  const changes = [
+    result.added && `${result.added} added`,
+    result.updated && `${result.updated} quantities brought up to date`,
+    result.removed && `${result.removed} no longer needed, taken off`,
+  ].filter(Boolean);
+  const left = [
+    result.kept && `${result.kept} kept as someone set them`,
+    result.recent && `${result.recent} on a list of the last 7 days`,
+    result.onOrder && `${result.onOrder} ordered from a supplier`,
+    result.elsewhere && `${result.elsewhere} bought from another vendor`,
+    result.notNeeded && `${result.notNeeded} not needed now or with no sales to go by`,
+  ].filter(Boolean);
+  return `${who}: ${changes.length ? changes.join(", ") : "nothing to change"}.${left.length ? ` Left alone: ${left.join(", ")}.` : ""}`;
+}
+
 /**
  * The next market list: anyone adds to it; each product lands under its market vendor, products with
- * no vendor yet and things not in the system wait at the end of their market. Generating it closes
- * it into a list to take to the market.
+ * no vendor yet and things not in the system wait at the end of their market. It can be gone through
+ * vendor by vendor, filled from what sells and generated for one vendor or for all of them.
+ * Generating closes it into a list to take to the market.
  */
 export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetup }) {
   const { markets = [], vendors = [] } = setup;
@@ -18,6 +39,8 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
   const [removedCount, setRemovedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [marketFilter, setMarketFilter] = useState("all");
+  const [vendorFilter, setVendorFilter] = useState("all");
+  const [fillDays, setFillDays] = useState(7);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -39,7 +62,7 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
 
   useEffect(() => {
     if (!notice) return undefined;
-    const timer = setTimeout(() => setNotice(""), 4000);
+    const timer = setTimeout(() => setNotice(""), notice.length > 80 ? 12000 : 4000);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -49,10 +72,18 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
       return [...others, updated];
     });
 
-  const shown = useMemo(
+  const inMarket = useMemo(
     () => (marketFilter === "all" ? items : items.filter((item) => !item.market || item.market === marketFilter)),
     [items, marketFilter]
   );
+  const stops = useMemo(
+    () => vendorStops(inMarket, markets, vendors.filter((vendor) => marketFilter === "all" || String(vendor.market) === marketFilter)),
+    [inMarket, markets, vendors, marketFilter]
+  );
+  // One vendor at a time, or everything (also when the vendor shown is no longer there)
+  const stop = stops.find((entry) => entry.key === vendorFilter) || null;
+  const chosenVendor = stop && stop.key !== NO_VENDOR ? stop : null;
+  const shown = stop ? stop.items : inMarket;
   const groups = useMemo(() => groupMarketItems(shown, markets), [shown, markets]);
   const lowStockCount = shown.filter((item) => item.source === "low-stock").length;
   const orderedCount = shown.filter((item) => item.onSupplierOrder).length;
@@ -66,6 +97,8 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
       const { data } = await apiClient.post("/api/market/list", {
         ...payload,
         marketId: marketFilter !== "all" ? marketFilter : undefined,
+        // Going through one vendor: it is for them, and theirs from now on if nobody else sells it
+        ...(chosenVendor ? { vendorId: chosenVendor.key, remember: true } : {}),
       });
       // Adding the same product again raises its quantity: one line, not two
       setItems((list) => [...list.filter((item) => item._id !== data.item._id), data.item]);
@@ -95,7 +128,7 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
     setItems((list) => list.filter((entry) => entry._id !== item._id));
     try {
       await apiClient.delete(`/api/market/list/${item._id}`);
-      if (item.source === "low-stock") setRemovedCount((count) => count + 1);
+      if (item.source !== "staff") setRemovedCount((count) => count + 1);
     } catch (error) {
       await showAlertDialog({ title: "Not removed", message: errorText(error, "Could not remove that item."), tone: "danger" });
       load();
@@ -130,6 +163,23 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
     updateItem(item, { note: String(note) });
   };
 
+  const fill = async () => {
+    setBusy("fill");
+    try {
+      const { data } = await apiClient.post("/api/market/list/fill", {
+        vendorId: chosenVendor?.key,
+        marketId: !chosenVendor && chosenMarket ? chosenMarket._id : undefined,
+        coverDays: fillDays,
+      });
+      await load();
+      setNotice(fillSummary(data, chosenVendor?.name || chosenMarket?.name || "All vendors"));
+    } catch (error) {
+      await showAlertDialog({ title: "Not filled", message: errorText(error, "Could not work out what to buy."), tone: "danger" });
+    } finally {
+      setBusy("");
+    }
+  };
+
   const addLowStock = async () => {
     setBusy("low-stock");
     try {
@@ -144,18 +194,23 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
   };
 
   const generate = async () => {
-    const scope = chosenMarket ? chosenMarket.name : markets.length > 1 ? "all markets" : markets[0]?.name || "the market";
+    const scope = chosenVendor ? chosenVendor.name : chosenMarket ? chosenMarket.name : markets.length > 1 ? "all markets" : markets[0]?.name || "the market";
     const ok = await showConfirmDialog({
       title: "Generate the market list?",
       message:
         `${shown.length} item${shown.length === 1 ? "" : "s"} for ${scope} go on a list to take to the market. ` +
-        "This list then closes: anything added from now on goes on the next one. The last 4 lists are kept.",
+        (chosenVendor
+          ? "Everything for the other vendors stays here. The last 4 lists of each vendor are kept."
+          : "This list then closes: anything added from now on goes on the next one. The last 4 lists are kept."),
       confirmLabel: "Generate list",
     });
     if (!ok) return;
     setBusy("generate");
     try {
-      const { data } = await apiClient.post("/api/market/list/generate", { marketId: chosenMarket ? chosenMarket._id : undefined });
+      const { data } = await apiClient.post("/api/market/list/generate", {
+        vendorId: chosenVendor?.key,
+        marketId: chosenMarket ? chosenMarket._id : undefined,
+      });
       await load();
       onGenerated?.(data.list);
     } catch (error) {
@@ -169,9 +224,38 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
 
   return (
     <div className="space-y-4">
-      <AddBox vendors={vendors} busy={busy === "add"} onAdd={addItem} />
+      <AddBox vendors={vendors} busy={busy === "add"} onAdd={addItem} forVendor={chosenVendor?.name || ""} />
 
       <div className="content-card !py-3">
+        {stops.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-b theme-border-soft pb-3">
+            <div className="w-full sm:w-auto sm:flex-1">
+              <VendorStepper stops={stops} value={stop?.key || "all"} onChange={setVendorFilter} />
+            </div>
+            {stop?.key !== NO_VENDOR && vendors.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5 text-sm text-gray-600">
+                  Buy for
+                  <select value={fillDays} onChange={(event) => setFillDays(Number(event.target.value))} className="form-select !w-auto !py-1.5 text-sm">
+                    {FILL_DAYS.map((days) => (
+                      <option key={days} value={days}>{days} days</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={fill}
+                  disabled={Boolean(busy)}
+                  title="Works out what to buy from sales, stock and what is already ordered"
+                  className="btn-action btn-action-primary btn-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {busy === "fill" ? "Working it out…" : chosenVendor ? `Fill ${chosenVendor.name}` : "Fill every vendor"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {markets.length > 1 && (
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Market">
@@ -179,7 +263,10 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
                 <button
                   key={market._id}
                   type="button"
-                  onClick={() => setMarketFilter(String(market._id))}
+                  onClick={() => {
+                    setMarketFilter(String(market._id));
+                    setVendorFilter("all");
+                  }}
                   className={`rounded-full border px-3 py-1 text-sm font-medium ${marketFilter === String(market._id) ? "theme-badge-soft border-transparent" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}
                 >
                   {market.name}
@@ -191,7 +278,7 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
             {shown.length} item{shown.length === 1 ? "" : "s"}
             {lowStockCount > 0 && ` · ${lowStockCount} for low stock`}
             {orderedCount > 0 && ` · ${orderedCount} already ordered from a supplier`}
-            {removedCount > 0 && ` · ${removedCount} low-stock removed`}
+            {removedCount > 0 && ` · ${removedCount} removed by hand`}
           </p>
           <div className="ml-auto flex flex-wrap gap-2">
             <button type="button" onClick={addLowStock} disabled={Boolean(busy)} className="btn-action btn-action-secondary btn-sm inline-flex items-center gap-1.5 disabled:opacity-50">
@@ -200,10 +287,10 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
             <button
               type="button"
               onClick={generate}
-              disabled={Boolean(busy) || shown.length === 0}
+              disabled={Boolean(busy) || shown.length === 0 || stop?.key === NO_VENDOR}
               className="btn-action btn-action-primary btn-sm inline-flex items-center gap-1.5 disabled:opacity-50"
             >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" /> {busy === "generate" ? "Generating…" : "Generate market list"}
+              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" /> {busy === "generate" ? "Generating…" : chosenVendor ? `Generate for ${chosenVendor.name}` : "Generate market list"}
             </button>
           </div>
         </div>
@@ -223,7 +310,9 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
         </div>
       ) : shown.length === 0 ? (
         <div className="content-card text-center py-10 text-gray-500">
-          Nothing on the next list yet. Search a product above, or type anything to buy.
+          {chosenVendor
+            ? `Nothing for ${chosenVendor.name} yet. Fill it from sales, or search a product above.`
+            : "Nothing on the next list yet. Fill it from sales, search a product above, or type anything to buy."}
         </div>
       ) : (
         groups.map((block) => (
@@ -273,7 +362,7 @@ export default function MarketListTab({ setup, onGenerated, onOpenSetup, canSetu
 
 /* ------------------------------------------------------------------ add box */
 
-function AddBox({ vendors, busy, onAdd }) {
+function AddBox({ vendors, busy, onAdd, forVendor }) {
   const [term, setTerm] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [results, setResults] = useState([]);
@@ -349,7 +438,7 @@ function AddBox({ vendors, busy, onAdd }) {
 
   return (
     <div className="content-card">
-      <label htmlFor="market-add" className="form-label mb-1.5">Add to the next market list</label>
+      <label htmlFor="market-add" className="form-label mb-1.5">{forVendor ? `Add to ${forVendor}'s list` : "Add to the next market list"}</label>
       <div className="flex flex-col gap-2 sm:flex-row" ref={boxRef}>
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
@@ -433,7 +522,11 @@ function AddBox({ vendors, busy, onAdd }) {
           </button>
         </div>
       </div>
-      <p className="mt-1.5 text-xs text-gray-500">A product goes under its market vendor by itself; adding it again raises the quantity.</p>
+      <p className="mt-1.5 text-xs text-gray-500">
+        {forVendor
+          ? `Goes under ${forVendor}. A product already on the list stays where it is and its quantity goes up.`
+          : "A product goes under its market vendor by itself; adding it again raises the quantity."}
+      </p>
     </div>
   );
 }
@@ -461,14 +554,16 @@ function ItemRow({ item, vendors, onQuantity, onVendor, onNote, onRemove }) {
         <p className="font-medium leading-snug text-gray-900">{item.name}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
           {item.source === "low-stock" && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">Low stock</span>}
+          {item.source === "auto" && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Auto</span>}
           {item.onSupplierOrder && (
             <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700" title="A supplier vendor already has this on order">
               Ordered from {item.onSupplierOrder}
             </span>
           )}
           {item.note && <span className="text-gray-500">“{item.note}”</span>}
-          {item.addedBy && item.source !== "low-stock" && <span className="text-gray-400">by {item.addedBy}</span>}
+          {item.addedBy && item.source === "staff" && <span className="text-gray-400">by {item.addedBy}</span>}
         </div>
+        {item.reason && item.source !== "staff" && <p className="mt-0.5 text-xs text-gray-500">{item.reason}</p>}
       </div>
       <div className="flex items-center gap-1.5">
         <input

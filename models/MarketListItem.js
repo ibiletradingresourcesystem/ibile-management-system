@@ -25,9 +25,12 @@ const MarketListItemSchema = new Schema(
     unit: { type: String, trim: true, default: "" },
     note: { type: String, trim: true, default: "" },
 
-    // "staff": added by a person; "low-stock": added because the product fell to its minimum
-    source: { type: String, enum: ["staff", "low-stock"], default: "staff" },
-    // Removed from the next list by a person: a low-stock item is not put back while this list is open
+    // "staff": added by a person; "low-stock": added because the product fell to its minimum;
+    // "auto": filled in from what sells (lib/market.js, fillFromSales)
+    source: { type: String, enum: ["staff", "low-stock", "auto"], default: "staff" },
+    // The figures behind a quantity worked out from sales
+    reason: { type: String, trim: true, default: "" },
+    // Removed from the next list by a person: an item added by itself is not put back while this list is open
     dismissed: { type: Boolean, default: false },
     addedBy: { type: String, default: "" },
 
