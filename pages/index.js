@@ -13,6 +13,9 @@ import { formatCurrency, formatNumber } from "@/lib/format";
 import { aggregateProductSales } from "@/lib/product-sales-report";
 import AIDecisionCenter from "@/components/AIDecisionCenter";
 import RecentTransactionsCard from "@/components/RecentTransactionsCard";
+import { dashboardPeriodDays, isOnTradingDays } from "@/lib/dashboardPeriod";
+import { TRADING_DAY_START_HOUR, tradingDayKey } from "@/lib/tradingDay";
+import { getDateTimeParts } from "@/lib/dateFilter";
 import {
   ArrowRight,
   ChevronDown,
@@ -129,12 +132,20 @@ const COMPARISON_LABELS = {
   custom:    "",
 };
 
-const DASH_HOUR_LABELS = Array.from({ length: 24 }, (_, i) => {
+// The hours of a trading day in order: 6 AM first, 5 AM the next morning last
+const DASH_HOUR_LABELS = Array.from({ length: 24 }, (_, slot) => {
+  const i = (slot + TRADING_DAY_START_HOUR) % 24;
   if (i === 0) return "12 AM";
   if (i < 12) return `${i} AM`;
   if (i === 12) return "12 PM";
   return `${i - 12} PM`;
 });
+
+/** Where a sale falls in DASH_HOUR_LABELS, by the shop's clock. */
+function tradingHourSlot(value) {
+  const hour = Number(getDateTimeParts(value)?.hour) || 0;
+  return (hour - TRADING_DAY_START_HOUR + 24) % 24;
+}
 
 function computeTrend(current, previous) {
   if (previous === 0 && current === 0) return null;
@@ -394,103 +405,13 @@ export default function Home() {
   /* =======================
      DATE FILTER
   ======================= */
+  // Trading days, 6am to 6am: a sale at 1am is part of the evening before it
   const isWithinPeriod = (date) => {
-    const now = new Date();
-    const d = new Date(date);
-
-    if (selectedPeriod === "today")
-      return d.toDateString() === now.toDateString();
-
-    if (selectedPeriod === "yesterday") {
-      const yesterday = new Date();
-      yesterday.setDate(now.getDate() - 1);
-      return d.toDateString() === yesterday.toDateString();
-    }
-
-    if (selectedPeriod === "week") {
-      const thisWeekStart = new Date(now);
-      thisWeekStart.setDate(now.getDate() - now.getDay()); // back to Sunday
-      thisWeekStart.setHours(0, 0, 0, 0);
-      return d >= thisWeekStart && d <= now;
-    }
-
-    if (selectedPeriod === "lastWeek") {
-      const thisWeekStart = new Date(now);
-      thisWeekStart.setDate(now.getDate() - now.getDay());
-      thisWeekStart.setHours(0, 0, 0, 0);
-      const lastWeekStart = new Date(thisWeekStart);
-      lastWeekStart.setDate(thisWeekStart.getDate() - 7);
-      return d >= lastWeekStart && d < thisWeekStart;
-    }
-
-    if (selectedPeriod === "month")
-      return (
-        d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
-      );
-
-    if (selectedPeriod === "lastMonth") {
-      const lastMonth = new Date();
-      lastMonth.setMonth(now.getMonth() - 1);
-      return (
-        d.getMonth() === lastMonth.getMonth() && d.getFullYear() === lastMonth.getFullYear()
-      );
-    }
-
-    if (selectedPeriod === "custom") {
-      if (!customDateRange.startDate || !customDateRange.endDate) return true;
-      const start = new Date(customDateRange.startDate);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(customDateRange.endDate);
-      end.setHours(23, 59, 59, 999);
-      return d >= start && d <= end;
-    }
-
-    return true;
+    const { current } = dashboardPeriodDays(selectedPeriod, customDateRange);
+    return !current || isOnTradingDays(date, current);
   };
 
-  const isInPrevPeriod = (date) => {
-    const now = new Date();
-    const d = new Date(date);
-    if (selectedPeriod === "today") {
-      const yesterday = new Date();
-      yesterday.setDate(now.getDate() - 1);
-      return d.toDateString() === yesterday.toDateString();
-    }
-    if (selectedPeriod === "yesterday") {
-      const dayBefore = new Date();
-      dayBefore.setDate(now.getDate() - 2);
-      return d.toDateString() === dayBefore.toDateString();
-    }
-    if (selectedPeriod === "week") {
-      // prev period of "This Week" = Last Week (Sun–Sat)
-      const thisWeekStart = new Date(now);
-      thisWeekStart.setDate(now.getDate() - now.getDay());
-      thisWeekStart.setHours(0, 0, 0, 0);
-      const lastWeekStart = new Date(thisWeekStart);
-      lastWeekStart.setDate(thisWeekStart.getDate() - 7);
-      return d >= lastWeekStart && d < thisWeekStart;
-    }
-    if (selectedPeriod === "lastWeek") {
-      // prev period of "Last Week" = week before last (Sun–Sat)
-      const thisWeekStart = new Date(now);
-      thisWeekStart.setDate(now.getDate() - now.getDay());
-      thisWeekStart.setHours(0, 0, 0, 0);
-      const lastWeekStart = new Date(thisWeekStart);
-      lastWeekStart.setDate(thisWeekStart.getDate() - 7);
-      const weekBeforeLastStart = new Date(lastWeekStart);
-      weekBeforeLastStart.setDate(lastWeekStart.getDate() - 7);
-      return d >= weekBeforeLastStart && d < lastWeekStart;
-    }
-    if (selectedPeriod === "month") {
-      const lm = new Date(); lm.setMonth(now.getMonth() - 1);
-      return d.getMonth() === lm.getMonth() && d.getFullYear() === lm.getFullYear();
-    }
-    if (selectedPeriod === "lastMonth") {
-      const tm = new Date(); tm.setMonth(now.getMonth() - 2);
-      return d.getMonth() === tm.getMonth() && d.getFullYear() === tm.getFullYear();
-    }
-    return false;
-  };
+  const isInPrevPeriod = (date) => isOnTradingDays(date, dashboardPeriodDays(selectedPeriod, customDateRange).previous);
 
   /* =======================
      FILTERED DATA
@@ -767,8 +688,7 @@ export default function Home() {
   const hourlyOfDay = useMemo(() => {
     const arr = new Array(24).fill(0);
     filteredTransactions.forEach((tx) => {
-      const h = new Date(tx.createdAt).getHours();
-      arr[h] += tx.total || 0;
+      arr[tradingHourSlot(tx.createdAt)] += tx.total || 0;
     });
     return arr;
   }, [filteredTransactions]);
@@ -783,10 +703,10 @@ export default function Home() {
       const curr = new Array(24).fill(0);
       const prev = new Array(24).fill(0);
       filteredTransactions.forEach((tx) => {
-        curr[new Date(tx.createdAt).getHours()] += tx.total || 0;
+        curr[tradingHourSlot(tx.createdAt)] += tx.total || 0;
       });
       prevFilteredTransactions.forEach((tx) => {
-        prev[new Date(tx.createdAt).getHours()] += tx.total || 0;
+        prev[tradingHourSlot(tx.createdAt)] += tx.total || 0;
       });
       return { labels: DASH_HOUR_LABELS, curr, prev, currKeys: DASH_HOUR_LABELS, prevKeys: DASH_HOUR_LABELS };
     }
@@ -795,11 +715,11 @@ export default function Home() {
     const currBuckets = {};
     const prevBuckets = {};
     filteredTransactions.forEach((tx) => {
-      const d = new Date(tx.createdAt).toISOString().split("T")[0];
+      const d = tradingDayKey(tx.createdAt);
       currBuckets[d] = (currBuckets[d] || 0) + (tx.total || 0);
     });
     prevFilteredTransactions.forEach((tx) => {
-      const d = new Date(tx.createdAt).toISOString().split("T")[0];
+      const d = tradingDayKey(tx.createdAt);
       prevBuckets[d] = (prevBuckets[d] || 0) + (tx.total || 0);
     });
 
@@ -823,7 +743,7 @@ export default function Home() {
             </h1>
             {lastRefresh && (
               <p className="mt-1 text-xs text-gray-400">
-                Updated {lastRefresh.toLocaleTimeString()}
+                Updated {lastRefresh.toLocaleTimeString()} · each day runs 6am to 6am
               </p>
             )}
           </div>

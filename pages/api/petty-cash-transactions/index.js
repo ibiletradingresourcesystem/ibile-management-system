@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { mongooseConnect } from "@/lib/mongoose";
 import { authMiddleware } from "@/lib/auth-middleware";
 import {
@@ -50,7 +51,12 @@ export default async function handler(req, res) {
       const { vendorId, status, location, paidFrom, paidTo } = req.query;
       const filter = {};
 
-      if (vendorId) filter.vendor = vendorId;
+      // Orders placed at a till carry the vendor's id as text, the others as an ObjectId. Matching
+      // `vendor` directly finds only the second kind, so both are compared as text.
+      if (vendorId) {
+        if (!mongoose.isValidObjectId(vendorId)) return res.status(400).json({ error: "That vendor was not found" });
+        filter.$expr = { $eq: [{ $toString: "$vendor" }, String(vendorId)] };
+      }
       if (status) filter.status = status;
       if (location) filter.location = location;
 
