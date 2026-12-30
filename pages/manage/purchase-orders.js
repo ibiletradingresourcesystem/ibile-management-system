@@ -278,7 +278,7 @@ export default function PurchaseOrdersPage() {
     else if (tableFilter === "outstanding") list = outstandingOrders;
     else if (tableFilter === "paid") list = paidSummary.orders;
     if (vendorFilter) list = list.filter((o) => o.vendorName === vendorFilter);
-    if (search) { const s = search.toLowerCase(); list = list.filter((o) => o.vendorName?.toLowerCase().includes(s) || o.orderRef?.toLowerCase().includes(s) || (o.products || []).some(p => (p.name || "").toLowerCase().includes(s))); }
+    if (search) { const s = search.toLowerCase(); list = list.filter((o) => o.vendorName?.toLowerCase().includes(s) || o.orderRef?.toLowerCase().includes(s) || (o.products || []).some(p => (p.name || "").toLowerCase().includes(s)) || (o.kind === "cash" && `${o.status} ${o.productLabel}`.toLowerCase().includes(s))); }
     return [...list].sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
   }, [trackerRows, tableFilter, overdueOrders, outstandingOrders, paidSummary, vendorFilter, search]);
 
@@ -286,7 +286,8 @@ export default function PurchaseOrdersPage() {
   const paginatedOrders = filteredOrdersForTable.slice((currentPage - 1) * entriesPerPage, currentPage * entriesPerPage);
   useEffect(() => { setCurrentPage(1); setEditIndex(null); }, [tableFilter, search, vendorFilter]);
 
-  const selectableRows = filteredOrdersForTable.filter(countsAsBusinessSpend);
+  // Ticking adds up vendor orders: a salary or a refund has nothing left to pay
+  const selectableRows = filteredOrdersForTable.filter((row) => row.kind !== "cash");
   const allFilteredSelected = selectableRows.length > 0 && selectableRows.every((o) => selectedOrders.has(o._id));
   const someFilteredSelected = selectableRows.some((o) => selectedOrders.has(o._id));
 
@@ -304,7 +305,7 @@ export default function PurchaseOrdersPage() {
   /** The money in and out that never belonged to a vendor order. */
   const fetchCashEntries = useCallback(async () => {
     try {
-      const res = await apiClient.get("/api/cash-entries?limit=12");
+      const res = await apiClient.get("/api/cash-entries?limit=500");
       setCashEntries(res.data.entries || []);
     } catch {
       // The tracker is still usable without this list.
@@ -354,7 +355,8 @@ export default function PurchaseOrdersPage() {
     e.preventDefault();
     if (!quickForm.amount) return;
     if (quickPurpose.needsVendor && !quickForm.vendor) return;
-    if (quickPurpose.recordsExpense && (!quickForm.title.trim() || !quickForm.categoryId)) return;
+    if (quickPurpose.isSalary && !quickForm.party.trim()) return;
+    if (quickPurpose.recordsExpense && !quickPurpose.isSalary && (!quickForm.title.trim() || !quickForm.categoryId)) return;
 
     setSavingQuick(true);
     try {
@@ -377,7 +379,7 @@ export default function PurchaseOrdersPage() {
         // with the expenses, from Bank
         await apiClient.post("/api/cash-entries", {
           purpose: quickForm.purpose,
-          ...(quickPurpose.recordsExpense ? { title: quickForm.title, categoryId: quickForm.categoryId } : {}),
+          ...(quickPurpose.recordsExpense ? { title: quickForm.title, categoryId: quickPurpose.isSalary ? "" : quickForm.categoryId } : {}),
           party: quickForm.party,
           accountName: quickForm.accountName,
           accountNumber: quickForm.accountNumber,
@@ -470,7 +472,10 @@ export default function PurchaseOrdersPage() {
         <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-            <h1 className="page-title">Vendor Payment Tracker</h1>
+            <div>
+              <h1 className="page-title">Pay Tracker</h1>
+              <p className="page-subtitle">Vendor orders, salaries and other payments from the main business account.</p>
+            </div>
             <div className="flex items-center gap-3">
               <button onClick={() => setShowQuickEntry(true)} className="btn-action btn-action-primary flex items-center gap-2">
                 <Plus size={16} /> Quick Entry
@@ -586,7 +591,7 @@ export default function PurchaseOrdersPage() {
                   {formatCurrency(paidSummary.total, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </p>
                 <p className="mt-2 text-[11px] opacity-80">
-                  {paidSummary.count} {paidSummary.count === 1 ? "order" : "orders"}
+                  {paidSummary.count} {paidSummary.count === 1 ? "payment" : "payments"}
                   {paidSummary.excludedCount > 0 && (
                     <>
                       {" · "}
@@ -624,7 +629,7 @@ export default function PurchaseOrdersPage() {
                 <option value="">All vendors</option>
                 {vendorNames.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search vendor, ref or product..." className="form-input text-sm flex-1 min-w-[180px]" />
+              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search vendor, ref, product or salary..." className="form-input text-sm flex-1 min-w-[180px]" />
             </div>
           </div>
 
@@ -677,7 +682,7 @@ export default function PurchaseOrdersPage() {
                       {order.kind === "cash" ? order.productLabel : order.products?.[0]?.name || "—"}
                     </td>
                     <td className="text-right whitespace-nowrap tabular-nums">
-                      {order.kind === "cash" ? (
+                      {order.kind === "cash" && !order.isPayout ? (
                         <span className={order.direction === "in" ? "text-green-700" : "text-red-600"} title={order.direction === "in" ? "Money in" : "Money out — buys the business nothing"}>
                           {order.direction === "in" ? "+" : "−"}{formatCurrency(order.grandTotal)}
                         </span>
@@ -697,7 +702,7 @@ export default function PurchaseOrdersPage() {
                       )}
                     </td>
                     <td className="text-right whitespace-nowrap tabular-nums">
-                      {order.kind === "cash" ? (
+                      {order.isPayout ? formatCurrency(order.paymentMade) : order.kind === "cash" ? (
                         <span className={order.direction === "in" ? "text-green-700" : "text-red-600"}>
                           {order.direction === "in" ? "+" : "−"}{formatCurrency(order.paymentMade)}
                         </span>
@@ -738,7 +743,7 @@ export default function PurchaseOrdersPage() {
                     <td className="text-center">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${
                         order.kind === "cash"
-                          ? order.direction === "in" ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"
+                          ? order.isPayout ? "bg-sky-100 text-sky-700" : order.direction === "in" ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"
                           : STATUS_COLORS[order.status] || "bg-gray-100 text-gray-700"
                       }`}>
                         {order.status || "Not Paid"}
@@ -877,13 +882,14 @@ export default function PurchaseOrdersPage() {
                 </div>
               ) : (
                 <div>
-                  <label className="form-label">{quickPurpose.direction === "in" ? "Received from" : "Paid to"}</label>
+                  <label className="form-label">{quickPurpose.isSalary ? "Staff member *" : quickPurpose.direction === "in" ? "Received from" : "Paid to"}</label>
                   <input
                     type="text"
                     value={quickForm.party}
                     onChange={(e) => setQuickForm({ ...quickForm, party: e.target.value })}
                     className="form-input"
-                    placeholder={quickPurpose.defaultParty || "Name of the person or business"}
+                    placeholder={quickPurpose.isSalary ? "Who the salary was paid to" : quickPurpose.defaultParty || "Name of the person or business"}
+                    required={Boolean(quickPurpose.isSalary)}
                   />
                 </div>
               )}
@@ -891,17 +897,17 @@ export default function PurchaseOrdersPage() {
               {quickPurpose.recordsExpense && (
                 <>
                   <div>
-                    <label className="form-label">What it was for *</label>
+                    <label className="form-label">{quickPurpose.isSalary ? "For (optional)" : "What it was for *"}</label>
                     <input
                       type="text"
                       value={quickForm.title}
                       onChange={(e) => setQuickForm({ ...quickForm, title: e.target.value })}
                       className="form-input"
-                      placeholder="e.g. Generator repair"
-                      required
+                      placeholder={quickPurpose.isSalary ? "e.g. December salary" : "e.g. Generator repair"}
+                      required={!quickPurpose.isSalary}
                     />
                   </div>
-                  <div>
+                  {!quickPurpose.isSalary && <div>
                     <label className="form-label">Expense category *</label>
                     <select
                       value={quickForm.categoryId}
@@ -912,7 +918,7 @@ export default function PurchaseOrdersPage() {
                       <option value="">Select category</option>
                       {expenseCategories.map((category) => <option key={category._id} value={category._id}>{category.name}</option>)}
                     </select>
-                  </div>
+                  </div>}
                 </>
               )}
 

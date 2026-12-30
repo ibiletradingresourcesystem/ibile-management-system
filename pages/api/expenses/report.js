@@ -2,6 +2,7 @@
 import { mongooseConnect } from "@/lib/mongodb";
 import { authMiddleware } from "@/lib/auth-middleware";
 import Expense from "@/models/Expense";
+import { cashPaidFilter } from "@/lib/bankExpenses";
 import PDFDocument from "pdfkit";
 
 export default async function handler(req, res) {
@@ -15,7 +16,8 @@ export default async function handler(req, res) {
   try {
     await mongooseConnect();
 
-    const expenses = await Expense.find()
+    // Cash expenses: salaries and memo payments are payouts from the bank
+    const expenses = await Expense.find(await cashPaidFilter())
       .sort({ createdAt: -1 })
       .lean();
 

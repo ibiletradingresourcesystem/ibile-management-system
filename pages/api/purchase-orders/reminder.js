@@ -103,7 +103,7 @@ function buildHtml({ rows, businessName, total }) {
         </tfoot>
       </table>
       <p style="margin:0;padding:14px 20px;color:#6b7280;font-size:12px;border-top:1px solid #e5e7eb;">
-        Sent from the Vendor Payment Tracker.
+        Sent from the Pay Tracker.
       </p>
     </div>
   </div>`;

@@ -11,6 +11,8 @@ import { generateMonthlyReportInsight, buildMonthlyReportAIHtml } from "@/lib/ai
 import { buildBusinessExtrasHtml, expensesInRange, loadBusinessExtras, reportMonth } from "@/lib/monthlyBusinessReport";
 import { getCategoryTreatments } from "@/lib/accounting";
 import { splitStockPurchases } from "@/lib/financial-basis";
+import { salaryCategoryIds } from "@/lib/bankExpenses";
+import { splitBankPayouts } from "@/lib/cashEntries";
 import { loadExpiryBatches } from "@/lib/expiryBatches";
 import { formatPackQuantity } from "@/lib/packUnits";
 
@@ -173,11 +175,16 @@ export default async function handler(req, res) {
     // 3. Get expenses for the month, each counted once (lib/monthlyBusinessReport.js). Stock bought
     // through expenses (petty cash buys fresh stock daily or weekly) is in cost of goods when it
     // sells, so it is set apart: taking it off profit again turned margins negative
-    const [monthExpenses, treatments] = await Promise.all([
+    const [monthExpenses, treatments, salaryIds] = await Promise.all([
       Expense.find(expensesInRange(monthStart, nextMonthStart)).lean(),
       getCategoryTreatments(),
+      salaryCategoryIds(),
     ]);
-    const { operating: expenses, stock: stockExpenses } = splitStockPurchases(monthExpenses, treatments);
+    const { operating, stock: stockExpenses } = splitStockPurchases(monthExpenses, treatments);
+    // Expenses are paid with the shop's cash. Salaries and memo payments are payouts from the bank:
+    // off the profit, on a line of their own
+    const { cash: expenses, payouts } = splitBankPayouts(operating, salaryIds);
+    const totalPayouts = payouts.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
     const stockBoughtThroughExpenses = stockExpenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
     console.log(`[Monthly Mail] Found ${monthExpenses.length} expenses, ${stockExpenses.length} of them stock purchases`);
 
@@ -480,7 +487,7 @@ export default async function handler(req, res) {
     // Shown only when there is credit to speak of this month
     const showCredit = usesCredit && (creditIssuedTotal > 0 || creditRecoveredThisMonth > 0 || outstandingCredit > 0);
     const grossProfitMonth = totalSales - totalCogsMonth;
-    const netProfitMonth = grossProfitMonth - totalExpenses;
+    const netProfitMonth = grossProfitMonth - totalExpenses - totalPayouts;
 
     expiringSoonProducts.sort((a, b) => a.expiryDate - b.expiryDate);
     lowStockProducts.sort((a, b) => a.quantity - b.quantity);
@@ -498,7 +505,7 @@ export default async function handler(req, res) {
     // Comparison, trading days, products, categories, staff, buying, losses, petty cash
     let businessExtrasHtml = "";
     try {
-      const extras = await loadBusinessExtras({ period, transactions, expenses, allProducts, productMap });
+      const extras = await loadBusinessExtras({ period, transactions, expenses, payouts, allProducts, productMap });
       businessExtrasHtml = buildBusinessExtrasHtml(extras, formatMoney);
     } catch (extrasErr) {
       console.error("[Monthly Mail] Business sections unavailable (non-fatal):", extrasErr.message);
@@ -521,6 +528,7 @@ export default async function handler(req, res) {
         totalTransactions: totalTransactionCount,
         totalItemsSold,
         totalExpenses,
+        salariesAndBankPayouts: totalPayouts,
         totalCOGS: totalCogsMonth,
         grossProfit: grossProfitMonth,
         netProfit: netProfitMonth,
@@ -949,11 +957,18 @@ export default async function handler(req, res) {
               <p style="margin: 8px 0 0 0; opacity: 0.7; font-size: 11px;">${expenses.length} expense items${stockBoughtThroughExpenses > 0 ? ` · ${formatMoney(stockBoughtThroughExpenses)} of stock bought through expenses (petty cash) is counted in cost of goods instead` : ""}</p>
             </div>
 
+            <!-- Salaries and bank payouts -->
+            <div style="background: rgba(255, 255, 255, 0.15); padding: 18px; border-radius: 8px; border-left: 4px solid rgba(255, 255, 255, 0.4); backdrop-filter: blur(10px);">
+              <p style="margin: 0; opacity: 0.85; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">🏦 Salaries &amp; Bank Payouts</p>
+              <p style="margin: 12px 0 0 0; font-size: 28px; font-weight: bold; line-height: 1;">${formatMoney(totalPayouts)}</p>
+              <p style="margin: 8px 0 0 0; opacity: 0.7; font-size: 11px;">${payouts.length} paid from the bank, not from the shop's cash</p>
+            </div>
+
             <!-- Net Profit -->
             <div style="background: rgba(255, 255, 255, 0.15); padding: 18px; border-radius: 8px; border-left: 4px solid rgba(255, 255, 255, 0.4); backdrop-filter: blur(10px);">
               <p style="margin: 0; opacity: 0.85; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">📊 Net Profit</p>
               <p style="margin: 12px 0 0 0; font-size: 28px; font-weight: bold; line-height: 1;">${formatMoney(netProfitMonth)}</p>
-              <p style="margin: 8px 0 0 0; opacity: 0.7; font-size: 11px;">Sales minus COGS and expenses</p>
+              <p style="margin: 8px 0 0 0; opacity: 0.7; font-size: 11px;">Sales minus COGS, expenses, salaries and bank payouts</p>
             </div>
 
             ${showCredit ? `
@@ -1070,6 +1085,7 @@ export default async function handler(req, res) {
         totalTransactions: totalTransactionCount,
         totalItemsSold,
         totalExpenses,
+        totalPayouts,
         totalCogs: totalCogsMonth,
         netPosition: netProfitMonth,
         stockValue: totalStockValue,

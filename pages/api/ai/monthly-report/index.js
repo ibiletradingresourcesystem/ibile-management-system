@@ -76,6 +76,7 @@ export default async function handler(req, res) {
         totalTransactions: metrics.sales.transactionCount,
         totalItemsSold: metrics.sales.totalItemsSold,
         totalExpenses: metrics.profit.totalExpenses,
+        salariesAndBankPayouts: metrics.profit.bankPayouts,
         totalCOGS: metrics.profit.totalCOGS,
         grossProfit: metrics.profit.grossProfit,
         netProfit: metrics.profit.netProfit,

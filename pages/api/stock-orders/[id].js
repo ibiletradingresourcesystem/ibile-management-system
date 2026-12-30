@@ -144,7 +144,7 @@ export default async function handler(req, res) {
       if (stillOnOrder && linkedPo) {
         if ((Number(linkedPo.paymentMade) || 0) > 0) {
           return res.status(400).json({
-            error: `A payment is recorded on its purchase order ${linkedPo.orderRef || ""}. Finish receiving it, or remove the payment in the Vendor Payment Tracker first.`,
+            error: `A payment is recorded on its purchase order ${linkedPo.orderRef || ""}. Finish receiving it, or remove the payment in the Pay Tracker first.`,
           });
         }
         await PurchaseOrder.deleteOne({ _id: linkedPo._id });

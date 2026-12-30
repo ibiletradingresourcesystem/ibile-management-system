@@ -663,7 +663,7 @@ export default function Home() {
       onClick: () => router.push("/stock/management"),
     },
     {
-      label: "Purchase order",
+      label: "Pay tracker",
       icon: ShoppingCart,
       onClick: () => router.push("/manage/purchase-orders"),
     },

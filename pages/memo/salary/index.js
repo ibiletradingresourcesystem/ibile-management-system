@@ -115,7 +115,7 @@ export default function SalaryMemoPage() {
       const others = data.alreadyPaid?.length ? ` ${data.alreadyPaid.join(", ")} also appear on another salary memo this month: check they are not paid twice.` : "";
       setPaymentNote({
         tone: data.alreadyPaid?.length ? "warning" : "ok",
-        text: `${data.updated ? "Salary payment updated" : "Salary payment recorded"}: ${amount} from the bank, in the payment tracker.${others}`,
+        text: `${data.updated ? "Salary payment updated" : "Salary payment recorded"}: ${amount} from the main account, in the Pay Tracker.${others}`,
       });
     } catch (err) {
       setPaymentNote({ tone: "error", text: err.response?.data?.error || "The PDF downloaded, but the salary payment could not be recorded. Download it again to retry." });

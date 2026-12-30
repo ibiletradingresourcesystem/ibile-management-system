@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { mongooseConnect } from "@/lib/mongodb";
 import { authMiddleware } from "@/lib/auth-middleware";
 import Expense from "@/models/Expense";
+import { cashPaidFilter } from "@/lib/bankExpenses";
 import path from "path";
 
 export default async function handler(req, res) {
@@ -16,8 +17,11 @@ export default async function handler(req, res) {
   try {
     await mongooseConnect();
 
+    // Cash expenses: salaries and memo payments are payouts from the bank
+    const cashPaid = await cashPaidFilter();
     const [[analysis], expenses] = await Promise.all([
       Expense.aggregate([
+        { $match: cashPaid },
         { $facet: {
           totals: [
             { $group: { _id: null, totalSpent: { $sum: "$amount" }, count: { $sum: 1 } } }
@@ -46,7 +50,7 @@ export default async function handler(req, res) {
         }}
       ]),
       // Dated by the spend, matching how the books and the tax report read expenses.
-      Expense.find({}).sort({ expenseDate: -1, createdAt: -1 }).limit(200).lean(),
+      Expense.find(cashPaid).sort({ expenseDate: -1, createdAt: -1 }).limit(200).lean(),
     ]);
 
     const totalSpent = analysis.totals[0]?.totalSpent || 0;

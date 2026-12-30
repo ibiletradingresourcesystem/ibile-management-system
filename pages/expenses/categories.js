@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Layout from "@/components/Layout";
+import { showAlertDialog } from "@/lib/dialogs";
 import { Pencil, Check, PlusCircle, X } from "lucide-react";
 
 export default function CategoriesPage() {
@@ -37,7 +38,10 @@ export default function CategoriesPage() {
     if (res.ok) {
       setNewCategory("");
       fetchCategories();
+      return;
     }
+    const data = await res.json().catch(() => ({}));
+    await showAlertDialog({ title: "Category not added", message: data.error || "The category could not be added.", tone: "warning" });
   };
 
   /**

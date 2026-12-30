@@ -16,6 +16,7 @@ import { mongooseConnect } from "@/lib/mongodb";
 import Expense from "@/models/Expense";
 import Store from "@/models/Store";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
+import { cashPaidFilter } from "@/lib/bankExpenses";
 import { paymentsWithin, updateDailyCashChain } from "@/lib/dailyCashChain";
 import { currentTradingDay, dayDate, dayKeyOf, tradingDaysRange } from "@/lib/tradingDay";
 
@@ -38,7 +39,7 @@ export default async function handler(req, res) {
   const result = await updateDailyCashChain({ location, locationId, day });
 
   const moments = tradingDaysRange(day);
-  const expenses = await Expense.find({ locationName: location, ...paymentsWithin(moments) })
+  const expenses = await Expense.find({ locationName: location, ...paymentsWithin(moments), ...(await cashPaidFilter()) })
     .sort({ expenseDate: 1, createdAt: 1 })
     .lean();
 

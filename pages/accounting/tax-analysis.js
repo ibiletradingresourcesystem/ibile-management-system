@@ -239,12 +239,20 @@ export default function TaxAnalysisPage() {
                   />
                   <DetailBox
                     label="Operating Expenses"
-                    value={`${formatNumber(taxData.totalExpenses || 0)}`}
+                    value={`${formatNumber(taxData.cashExpenses ?? taxData.totalExpenses ?? 0)}`}
                     icon={faMoneyBillWave}
                     iconColor="text-red-600"
+                    subtitle="Paid with the shop's cash"
                   />
                   <DetailBox
-                    label="Net Profit (Gross − Expenses)"
+                    label="Salaries & Bank Payouts"
+                    value={`${formatNumber(taxData.bankPayouts || 0)}`}
+                    icon={faMoneyBillWave}
+                    iconColor="text-orange-600"
+                    subtitle="Salaries and memo payments from the bank: deducted too"
+                  />
+                  <DetailBox
+                    label="Net Profit (Gross − Expenses − Payouts)"
                     value={`${formatNumber(taxData.netProfit || 0)}`}
                     icon={faMoneyBillWave}
                     iconColor="text-green-600"
@@ -319,7 +327,7 @@ export default function TaxAnalysisPage() {
                           <th className="px-6 py-4 text-left text-sm font-semibold">Period</th>
                           <th className="px-6 py-4 text-right text-sm font-semibold">Turnover (NGN)</th>
                           <th className="px-6 py-4 text-right text-sm font-semibold">COGS (NGN)</th>
-                          <th className="px-6 py-4 text-right text-sm font-semibold">Expenses (NGN)</th>
+                          <th className="px-6 py-4 text-right text-sm font-semibold">Expenses & Salaries (NGN)</th>
                           <th className="px-6 py-4 text-right text-sm font-semibold">VAT (NGN)</th>
                           <th className="px-6 py-4 text-right text-sm font-semibold">CIT (NGN)</th>
                           <th className="px-6 py-4 text-right text-sm font-semibold">Dev. Levy (NGN)</th>

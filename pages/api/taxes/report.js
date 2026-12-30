@@ -188,7 +188,8 @@ export default async function handler(req, res) {
     doc.text(`Refunds Given: ${money(tax.refundsNet)}`);
     doc.text(`Cost of Goods Sold: ${money(tax.totalCOGS)}`);
     doc.text(`Gross Profit: ${money(tax.grossProfit)}`);
-    doc.text(`Total Allowable Expenses: ${money(tax.totalExpenses)}`);
+    doc.text(`Operating Expenses: ${money(tax.cashExpenses)}`);
+    doc.text(`Salaries and Bank Payouts: ${money(tax.bankPayouts)}`);
     doc.text(`Net Profit (assessable): ${money(tax.netProfit)}`);
     doc.text(`Tax Band Classification: ${tax.band} (on turnover of ${money(tax.annualTurnover)} a year, ${tax.taxLaw})`);
     doc.text(
@@ -224,7 +225,7 @@ export default async function handler(req, res) {
       x += col.period;
       doc.text("Revenue", x, doc.y + 6, { width: col.revenue, align: "right" });
       x += col.revenue;
-      doc.text("Expenses", x, doc.y + 6, { width: col.expenses, align: "right" });
+      doc.text("Exp. & Salaries", x, doc.y + 6, { width: col.expenses, align: "right" });
       x += col.expenses;
       doc.text("VAT", x, doc.y + 6, { width: col.vat, align: "right" });
       x += col.vat;

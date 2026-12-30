@@ -10,7 +10,8 @@
  * POST — record one, and post it to the books.
  *
  * An expense paid by memo is kept with the other expenses, so every expense report counts it;
- * this route records it there and lists it with the entries.
+ * this route records it there and lists it with the entries. Salaries are listed the same way,
+ * whether they came from a salary memo or were typed in as an expense.
  */
 import { isValidObjectId } from "mongoose";
 import { mongooseConnect } from "@/lib/mongodb";
@@ -19,7 +20,8 @@ import Expense from "@/models/Expense";
 import ExpenseCategory from "@/models/ExpenseCategory";
 import Store from "@/models/Store";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
-import { expenseAsEntry, findPurpose, MEMO_EXPENSE_SOURCE, MEMO_EXPENSE_SOURCES, purposeDirection } from "@/lib/cashEntries";
+import { salaryCategory, salaryCategoryIds } from "@/lib/bankExpenses";
+import { bankExpenseConditions, expenseAsEntry, findPurpose, MEMO_EXPENSE_SOURCE, purposeDirection } from "@/lib/cashEntries";
 import { sanitizeMultilineText, sanitizePlainText } from "@/lib/textSanitizers";
 
 /** The location the money moved at, when the entry does not name one. */
@@ -39,12 +41,13 @@ export default async function handler(req, res) {
 
   if (req.method === "GET") {
     try {
-      const limit = Math.min(Number(req.query.limit) || 25, 200);
+      const limit = Math.min(Number(req.query.limit) || 25, 500);
+      const salaryIds = await salaryCategoryIds();
       const [cashEntries, memoExpenses] = await Promise.all([
         CashEntry.find({}).sort({ date: -1, createdAt: -1 }).limit(limit).lean(),
-        Expense.find({ sourceType: { $in: MEMO_EXPENSE_SOURCES } }).sort({ expenseDate: -1, createdAt: -1 }).limit(limit).lean(),
+        Expense.find({ $or: bankExpenseConditions(salaryIds) }).sort({ expenseDate: -1, createdAt: -1 }).limit(limit).lean(),
       ]);
-      const entries = [...cashEntries, ...memoExpenses.map(expenseAsEntry)]
+      const entries = [...cashEntries, ...memoExpenses.map((expense) => expenseAsEntry(expense, salaryIds))]
         .sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt))
         .slice(0, limit);
       return res.status(200).json({ success: true, entries, total: entries.length });
@@ -69,9 +72,13 @@ export default async function handler(req, res) {
 
       if (rule.recordsExpense) {
         const { title, categoryId } = req.body || {};
-        const category = isValidObjectId(categoryId) ? await ExpenseCategory.findById(categoryId).lean() : null;
+        const paidTo = sanitizePlainText(party || "");
+        if (rule.isSalary && !paidTo) return res.status(400).json({ error: "Say who the salary was paid to." });
+        const category = rule.isSalary
+          ? await salaryCategory()
+          : isValidObjectId(categoryId) ? await ExpenseCategory.findById(categoryId).lean() : null;
         if (!category) return res.status(400).json({ error: "Pick the expense category." });
-        const what = sanitizePlainText(title || "");
+        const what = sanitizePlainText(title || "") || (rule.isSalary ? `Salary - ${paidTo}` : "");
         if (!what) return res.status(400).json({ error: "Say what the expense was for." });
 
         // Paid by memo is paid from the bank, whatever the form sent
@@ -87,7 +94,7 @@ export default async function handler(req, res) {
           createdBy: req.user?.id || null,
           sourceType: MEMO_EXPENSE_SOURCE,
           paidFrom: "bank",
-          paidTo: sanitizePlainText(party || ""),
+          paidTo,
           accountName: sanitizePlainText(accountName || ""),
           accountNumber: sanitizePlainText(accountNumber || ""),
           bankName: sanitizePlainText(bankName || ""),

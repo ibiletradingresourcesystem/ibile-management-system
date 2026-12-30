@@ -88,11 +88,13 @@ export default function AccountingReportsPage() {
         rows: [
           ...(data.revenue || []).map((r) => ({ section: "Revenue", ...r })),
           ...(data.expenses || []).map((r) => ({ section: "Expenses", ...r })),
+          ...(data.salaries || []).map((r) => ({ section: "Salaries", ...r })),
         ],
         totals: { section: "Net Income", amount: data.netIncome || 0 },
         summary: [
           { label: "Total Revenue", value: formatMoney(data.totalRevenue || 0) },
           { label: "Total Expenses", value: formatMoney(data.totalExpenses || 0) },
+          { label: "Total Salaries", value: formatMoney(data.totalSalaries || 0) },
           { label: "Gross Profit", value: formatMoney(summary.grossProfit || 0) },
           { label: "Net Income", value: formatMoney(data.netIncome || 0) },
         ],
@@ -316,6 +318,7 @@ function ProfitLoss({ data, dateFrom, dateTo }) {
           <div className="text-right text-sm text-gray-600">
             <p>Revenue: <span className="font-bold text-green-700">{formatMoney(data.totalRevenue || 0)}</span></p>
             <p>Expenses: <span className="font-bold text-red-700">{formatMoney(data.totalExpenses || 0)}</span></p>
+            <p>Salaries: <span className="font-bold text-red-700">{formatMoney(data.totalSalaries || 0)}</span></p>
           </div>
         </div>
       </div>
@@ -330,7 +333,7 @@ function ProfitLoss({ data, dateFrom, dateTo }) {
         <ExecutiveMetricCard
           title="Operating Profit"
           value={formatMoney(operatingProfit)}
-          helper={`Operating expenses ${formatMoney(summary.operatingExpenses || 0)} | Operating margin ${formatMargin(summary.operatingMargin)}`}
+          helper={`Operating expenses ${formatMoney(summary.operatingExpenses || 0)} | Salaries ${formatMoney(data.totalSalaries || 0)} | Operating margin ${formatMargin(summary.operatingMargin)}`}
           tone={operatingProfit >= 0 ? "positive" : "negative"}
         />
         <ExecutiveMetricCard
@@ -343,7 +346,10 @@ function ProfitLoss({ data, dateFrom, dateTo }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <PLSection title="Revenue" items={data.revenue || []} total={data.totalRevenue || 0} color="green" />
-        <PLSection title="Expenses" items={data.expenses || []} total={data.totalExpenses || 0} color="red" />
+        <div className="space-y-6">
+          <PLSection title="Expenses" items={data.expenses || []} total={data.totalExpenses || 0} color="red" />
+          <PLSection title="Salaries" items={data.salaries || []} total={data.totalSalaries || 0} color="red" />
+        </div>
       </div>
     </div>
   );

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { PlusCircle } from "lucide-react";
 import { showAlertDialog } from "@/lib/dialogs";
 import { Loader } from "@/components/ui";
 import { useAuth } from "@/lib/useAuth";
 import { useLinkedStaff } from "@/lib/useLinkedStaff";
+import { isSalaryExpense, SALARY_NOT_EXPENSE_MESSAGE } from "@/lib/cashEntries";
 
 export default function ExpenseForm({ onSaved, className = "" }) {
   const { user } = useAuth();
@@ -114,8 +116,15 @@ export default function ExpenseForm({ onSaved, className = "" }) {
     }));
   };
 
+  // A salary is a payout from the bank, not an expense: it is recorded in the Pay Tracker
+  const isSalary = isSalaryExpense({
+    title: formData.title,
+    categoryName: isOtherCategory ? customCategory : categories.find((cat) => cat._id === formData.category)?.name,
+  });
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSalary) return;
     setLoading(true);
 
     let categoryToSave = formData.category;
@@ -371,11 +380,18 @@ export default function ExpenseForm({ onSaved, className = "" }) {
         />
       </div>
 
+      {isSalary && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {SALARY_NOT_EXPENSE_MESSAGE}{" "}
+          <Link href="/manage/purchase-orders" className="font-semibold underline">Open the Pay Tracker</Link>
+        </p>
+      )}
+
       {/* Submit */}
       <button
         type="submit"
-        disabled={loading}
-        className="btn-action-primary w-full"
+        disabled={loading || isSalary}
+        className="btn-action-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {loading ? "Saving..." : "Add Expense"}
       </button>

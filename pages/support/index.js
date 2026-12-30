@@ -56,17 +56,17 @@ const KNOWLEDGE_BASE = [
   {
     keywords: ["expense", "add expense", "record expense", "expense entry", "track expenses"],
     question: "How do I record an expense?",
-    answer: "Go to **Expenses** → **Expenses Entry**. Fill in the expense title, amount, select a category (or create new ones), choose the location, and optionally assign a staff member. You can add notes for reference. Click **Add Expense** to save. View all expense summaries in **Expenses Analysis** which shows breakdowns by category, location, and time period with charts.",
+    answer: "Go to **Expenses** → **Expenses Entry**. Fill in the expense title, amount, select a category (or create new ones), choose the location, and optionally assign a staff member. You can add notes for reference. Click **Add Expense** to save. Expenses are paid with the shop's cash. **Salaries are not expenses**: they are paid from the bank, so record them in **Manage** → **Procurement** → **Pay Tracker** → **Quick Entry** → **Salary**, or by downloading the salary memo. View all expense summaries in **Expenses Analysis** which shows breakdowns by category, location, and time period with charts.",
   },
   {
     keywords: ["vendor", "supplier", "add vendor", "manage vendor", "vendor management"],
     question: "How do I manage vendors?",
-    answer: "Go to **Manage** → **Procurement** → **Vendors**.\n1. Click **Add Vendor** to save supplier details such as company name, contact, phone, email, address, and bank information.\n2. Link the products the vendor supplies, including cost and pack details where relevant.\n3. Use **Place Order** from the vendor card to create a purchase order.\n4. Track payment and receiving status later in **Payment Tracker**.\n\nKeeping vendor-product links accurate improves procurement speed and receiving accuracy.",
+    answer: "Go to **Manage** → **Procurement** → **Vendors**.\n1. Click **Add Vendor** to save supplier details such as company name, contact, phone, email, address, and bank information.\n2. Link the products the vendor supplies, including cost and pack details where relevant.\n3. Use **Place Order** from the vendor card to create a purchase order.\n4. Track payment and receiving status later in **Pay Tracker**.\n\nKeeping vendor-product links accurate improves procurement speed and receiving accuracy.",
   },
   {
-    keywords: ["purchase order", "payment tracker", "vendor payment", "pay vendor"],
-    question: "How does the Vendor Payment Tracker work?",
-    answer: "Go to **Manage** → **Procurement** → **Payment Tracker**. This page tracks all vendor purchase orders and their payment status (**Not Paid**, **Partly Paid**, **Paid**, **Credit**). Use the **Quick Entry** button for fast payment recording. The dashboard shows overdue orders, outstanding balances, credit orders, and total paid amounts. You can filter by vendor, time period, and status. Click **Edit** on any row to update payment amounts directly.",
+    keywords: ["purchase order", "payment tracker", "pay tracker", "vendor payment", "pay vendor", "salary payment"],
+    question: "How does the Pay Tracker work?",
+    answer: "Go to **Manage** → **Procurement** → **Pay Tracker**. This page tracks vendor orders, salaries and other payments from the main business account, and each order's payment status (**Not Paid**, **Partly Paid**, **Paid**, **Credit**). Use the **Quick Entry** button for fast payment recording. The dashboard shows overdue orders, outstanding balances, credit orders, and total paid amounts. You can filter by vendor, time period, and status. Click **Edit** on any row to update payment amounts directly.",
   },
   {
     keywords: ["report", "sales report", "analytics", "reporting", "sales data"],
@@ -256,7 +256,7 @@ const KNOWLEDGE_BASE = [
   {
     keywords: ["receive purchase order", "confirm received", "po receipt", "goods received", "restock from po"],
     question: "How do I receive a purchase order into stock?",
-    answer: "Open **Manage** → **Procurement** → **Payment Tracker**.\n1. Locate the purchase order.\n2. Update payment details if needed.\n3. Use the receive or confirm-received action to mark the order as received.\n4. Verify the receiving status and stock update.\n\nThe receive step is what creates the stock movement and adds inventory. Recording payment alone does not increase stock.",
+    answer: "Open **Manage** → **Procurement** → **Pay Tracker**.\n1. Locate the purchase order.\n2. Update payment details if needed.\n3. Use the receive or confirm-received action to mark the order as received.\n4. Verify the receiving status and stock update.\n\nThe receive step is what creates the stock movement and adds inventory. Recording payment alone does not increase stock.",
   },
   {
     keywords: ["stock movement type", "stock adjustment", "adjustment", "operational loss", "return to vendor", "transfer stock", "restock type"],
@@ -308,7 +308,7 @@ const QUESTION_SECTION_MAP = {
   "How do I perform a stock take?": "stock",
   "How do I record an expense?": "accounting",
   "How do I manage vendors?": "procurement",
-  "How does the Vendor Payment Tracker work?": "procurement",
+  "How does the Pay Tracker work?": "procurement",
   "How do I view sales reports?": "reporting",
   "Why do sales report totals differ from discounts or refunds?": "reporting",
   "How do I add and manage staff?": "users",

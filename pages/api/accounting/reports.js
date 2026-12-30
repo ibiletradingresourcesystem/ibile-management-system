@@ -1,7 +1,7 @@
 import { mongooseConnect } from "@/lib/mongodb";
 import Account from "@/models/Account";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
-import { accountGuide, buildLiveEntries, entrySource } from "@/lib/accounting";
+import { accountGuide, buildLiveEntries, entrySource, SALARY_ACCOUNT_CODE } from "@/lib/accounting";
 import { dayKeyOf, shopDaysBounds } from "@/lib/tradingDay";
 
 /*
@@ -98,6 +98,9 @@ export default async function handler(req, res) {
 
       const revenue = [];
       const expenses = [];
+      // Salaries are payouts from the bank: taken off profit, but shown apart from the expenses
+      const salaries = [];
+      let totalSalaries = 0;
       let totalRevenue = 0;
       let totalExpenses = 0;
       let operatingRevenue = 0;
@@ -125,6 +128,9 @@ export default async function handler(req, res) {
           } else {
             operatingRevenue += amount;
           }
+        } else if (acc.code === SALARY_ACCOUNT_CODE) {
+          salaries.push(row);
+          totalSalaries += amount;
         } else {
           expenses.push(row);
           totalExpenses += amount;
@@ -140,8 +146,8 @@ export default async function handler(req, res) {
       }
 
       const grossProfit = Math.round((operatingRevenue - costOfSales) * 100) / 100;
-      const operatingProfit = Math.round((grossProfit - operatingExpenses) * 100) / 100;
-      const netIncome = Math.round((totalRevenue - totalExpenses) * 100) / 100;
+      const operatingProfit = Math.round((grossProfit - operatingExpenses - totalSalaries) * 100) / 100;
+      const netIncome = Math.round((totalRevenue - totalExpenses - totalSalaries) * 100) / 100;
       const grossMargin = operatingRevenue > 0 ? Math.round((grossProfit / operatingRevenue) * 10000) / 10000 : 0;
       const operatingMargin = operatingRevenue > 0 ? Math.round((operatingProfit / operatingRevenue) * 10000) / 10000 : 0;
       const netMargin = totalRevenue > 0 ? Math.round((netIncome / totalRevenue) * 10000) / 10000 : 0;
@@ -150,6 +156,8 @@ export default async function handler(req, res) {
         success: true,
         revenue,
         expenses,
+        salaries,
+        totalSalaries: Math.round(totalSalaries * 100) / 100,
         totalRevenue: Math.round(totalRevenue * 100) / 100,
         totalExpenses: Math.round(totalExpenses * 100) / 100,
         netIncome,

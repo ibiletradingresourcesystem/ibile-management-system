@@ -1,9 +1,9 @@
 /**
  * API: /api/staff/salary-payments
  *
- * POST — the salary memo was downloaded: record what it pays as a payment. It becomes an expense in
- * the Salary category, sent from the bank, so it reaches Salary Expense in the accounts and shows
- * in the payment tracker beside the other memo payments. The amount is worked out here from the
+ * POST — the salary memo was downloaded: record what it pays as a payout from the bank. It is kept
+ * under the Salary category, so it reaches Salary Expense in the accounts and shows in the Pay
+ * Tracker, and is left out of the expenses (lib/cashEntries.js). The amount is worked out here from the
  * staff records (salary less penalties), the same figure the memo prints, never taken from the
  * page. Downloading the same memo again in the same month updates the payment; nothing is
  * recorded twice.
@@ -14,26 +14,13 @@ import { isValidObjectId } from "mongoose";
 import { mongooseConnect } from "@/lib/mongodb";
 import Staff from "@/models/Staff";
 import Expense from "@/models/Expense";
-import ExpenseCategory from "@/models/ExpenseCategory";
 import Store from "@/models/Store";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
+import { salaryCategory } from "@/lib/bankExpenses";
 import { payrollRows, payrollTotal } from "@/lib/payroll";
 import { parseSalaryMemoSourceId, salaryMemoSourceId, SALARY_MEMO_SOURCE } from "@/lib/cashEntries";
 import { dayKeyOf } from "@/lib/tradingDay";
 
-const SALARY_CATEGORY = "Salary";
-
-async function salaryCategory() {
-  const existing = await ExpenseCategory.findOne({ name: { $regex: `^${SALARY_CATEGORY}$`, $options: "i" } }).lean();
-  if (existing) return existing;
-  try {
-    return (await ExpenseCategory.create({ name: SALARY_CATEGORY, treatment: "EXPENSE" })).toObject();
-  } catch (error) {
-    // Another request made it at the same moment
-    if (error?.code === 11000) return ExpenseCategory.findOne({ name: SALARY_CATEGORY }).lean();
-    throw error;
-  }
-}
 
 async function defaultBusinessLocation() {
   const store = await Store.findOne({}, { locations: 1 }).lean();

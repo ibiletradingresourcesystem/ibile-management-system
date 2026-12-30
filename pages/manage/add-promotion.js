@@ -182,6 +182,11 @@ export default function AddPromotion() {
         days,
         customerTypes,
       });
+      // Everything saved: back to the list. If anything was skipped, the form stays to say why.
+      if (editingId && res.data?.updated?.length && !res.data.skipped?.length) {
+        await router.push("/manage/promotions");
+        return;
+      }
       setOutcome(res.data);
       if (res.data?.updated?.length && !editingId) {
         setPicked([]);

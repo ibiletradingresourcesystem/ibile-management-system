@@ -2,6 +2,7 @@ import { mongooseConnect } from "@/lib/mongodb";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
 import ExpenseCategory from "@/models/ExpenseCategory";
 import { expenseTreatment } from "@/lib/financial-basis";
+import { isSalaryExpense, SALARY_NOT_EXPENSE_MESSAGE } from "@/lib/cashEntries";
 
 // Buying stock is not a running cost, so that category is seeded as INVENTORY:
 // the spend sits in inventory and reaches profit as cost of goods sold.
@@ -30,9 +31,14 @@ function withEffectiveTreatment(category) {
   };
 }
 
-/** Categories by name, with "Other" last, as the pages expect them. */
+/**
+ * Categories by name, with "Other" last, as the pages expect them. A salary category is left out:
+ * salaries are payouts from the bank, recorded in the Pay Tracker, and it is only their label.
+ */
 async function listCategories() {
-  const categories = await ExpenseCategory.find().sort({ name: 1 }).lean();
+  const categories = (await ExpenseCategory.find().sort({ name: 1 }).lean()).filter(
+    (category) => !isSalaryExpense({ categoryName: category.name })
+  );
   const reordered = categories.filter((category) => category.name !== "Other");
   const other = categories.find((category) => category.name === "Other");
   if (other) reordered.push(other);
@@ -67,6 +73,7 @@ export default async function handler(req, res) {
     if (!name) {
       return res.status(400).json({ error: "Category name cannot be empty" });
     }
+    if (isSalaryExpense({ categoryName: name })) return res.status(400).json({ error: SALARY_NOT_EXPENSE_MESSAGE });
 
     const exists = await ExpenseCategory.findOne({ name });
     if (!exists) {

@@ -4,6 +4,8 @@ import Expense from "@/models/Expense";
 import ExpenseCategory from "@/models/ExpenseCategory";
 import { authMiddleware, isStaff } from "@/lib/auth-middleware";
 import { buildDateRangeFilter, MAX_RANGE_RECORDS, wantsEveryRecord } from "@/lib/apiRange";
+import { cashPaidFilter } from "@/lib/bankExpenses";
+import { isSalaryExpense, SALARY_NOT_EXPENSE_MESSAGE } from "@/lib/cashEntries";
 
 export default async function handler(req, res) {
   const authError = authMiddleware(req, res);
@@ -20,6 +22,9 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       // An expense is dated by hand where it has one, otherwise by when it was entered
       const filter = buildDateRangeFilter(req.query, ["expenseDate", "createdAt"]);
+      // Expenses are paid with the shop's cash. Salaries and memo payments are payouts from the
+      // bank, listed in the Pay Tracker (/api/cash-entries).
+      Object.assign(filter, await cashPaidFilter());
       const everyRecord = wantsEveryRecord(req.query);
 
       const pageNum = everyRecord ? 1 : Math.max(1, parseInt(req.query.page) || 1);
@@ -83,6 +88,10 @@ export default async function handler(req, res) {
           success: false,
           message: "Title, amount and category name are required",
         });
+      }
+
+      if (isSalaryExpense({ title, categoryName })) {
+        return res.status(400).json({ success: false, message: SALARY_NOT_EXPENSE_MESSAGE });
       }
 
       const expense = await Expense.create({

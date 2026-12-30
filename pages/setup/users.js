@@ -34,7 +34,7 @@ const ALL_PERMISSIONS = [
     { key: "manage.staff-roles", label: "Staff Roles" },
     { key: "manage.vendors", label: "Vendors" },
     { key: "manage.market", label: "Market" },
-    { key: "manage.purchase-orders", label: "Payment Tracker" },
+    { key: "manage.purchase-orders", label: "Pay Tracker" },
   ]},
   { key: "stock", label: "Stock", description: "Stock management, movement, stock take, reports", children: [
     { key: "stock.management", label: "Stock Management" },

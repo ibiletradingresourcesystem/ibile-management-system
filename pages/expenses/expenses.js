@@ -132,7 +132,14 @@ export default function ExpensesPage() {
     if (res.ok) {
       setEditingExpense(null);
       fetchAll();
+      return;
     }
+    const data = await res.json().catch(() => ({}));
+    await showAlertDialog({
+      title: "Not saved",
+      message: String(data.message || data.error || "The change could not be saved. Please try again."),
+      tone: "warning",
+    });
   };
 
   // A confirm, not an alert: an alert answers nothing, so nothing was ever deleted
@@ -197,7 +204,7 @@ export default function ExpensesPage() {
         {/* Header */}
         <div className="mb-6">
           <h1 className="page-title">Expense Management</h1>
-          <p className="page-subtitle">Manage expenses and daily cash. Edit items inline by admins.</p>
+          <p className="page-subtitle">Expenses paid with the shop&apos;s cash, and daily cash. Salaries are paid from the bank: see the Pay Tracker.</p>
         </div>
 
         {/* Staff Info & Filters */}

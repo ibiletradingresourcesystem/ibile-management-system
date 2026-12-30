@@ -1,6 +1,7 @@
 // pages/api/expenses/[id].js
 import { mongooseConnect } from "@/lib/mongodb";
 import Expense from "@/models/Expense";
+import { isSalaryExpense, SALARY_NOT_EXPENSE_MESSAGE } from "@/lib/cashEntries";
 import PettyCashTransaction from "@/models/PettyCashTransaction";
 import { authMiddleware, isManager } from "@/lib/auth-middleware";
 import { deletePettyCashTransaction } from "@/lib/petty-cash-transactions";
@@ -64,6 +65,8 @@ export default async function handler(req, res) {
         });
       }
 
+      const wasSalary = isSalaryExpense(expense);
+
       // Update fields
       if (title !== undefined) expense.title = title;
       if (amount !== undefined) expense.amount = Number(amount);
@@ -76,6 +79,11 @@ export default async function handler(req, res) {
       if (staffName !== undefined) expense.staffName = staffName || "";
       if (assetId !== undefined) expense.assetId = assetId || null;
       if (assetName !== undefined) expense.assetName = assetName || "";
+
+      // An expense cannot be edited into a salary, which is a payout from the bank
+      if (!wasSalary && isSalaryExpense(expense)) {
+        return res.status(400).json({ success: false, message: SALARY_NOT_EXPENSE_MESSAGE });
+      }
 
       await expense.save();
 

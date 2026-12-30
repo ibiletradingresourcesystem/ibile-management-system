@@ -7,6 +7,7 @@
 import { mongooseConnect } from "@/lib/mongoose";
 import { Transaction } from "@/models/Transactions";
 import Expense from "@/models/Expense";
+import { cashPaidFilter } from "@/lib/bankExpenses";
 import { createMailTransport, getMailEnvValue, getMailFromAddress } from "@/lib/mail";
 import { verifyToken } from "@/lib/jwt";
 
@@ -44,13 +45,15 @@ export default async function handler(req, res) {
     const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+    // Cash expenses: salaries and memo payments are payouts from the bank
+    const cashPaid = await cashPaidFilter();
     const [salesResult, expenseResult, txCount] = await Promise.all([
       Transaction.aggregate([
         { $match: { status: "completed", subStatus: { $ne: "void" }, createdAt: { $gte: dayStart, $lt: dayEnd } } },
         { $group: { _id: null, total: { $sum: "$total" }, items: { $sum: { $sum: "$items.qty" } } } },
       ]),
       Expense.aggregate([
-        { $match: { $or: [{ createdAt: { $gte: dayStart, $lt: dayEnd } }, { expenseDate: { $gte: dayStart, $lt: dayEnd } }] } },
+        { $match: { $or: [{ createdAt: { $gte: dayStart, $lt: dayEnd } }, { expenseDate: { $gte: dayStart, $lt: dayEnd } }], ...cashPaid } },
         { $group: { _id: null, total: { $sum: "$amount" } } },
       ]),
       Transaction.countDocuments({ status: "completed", subStatus: { $ne: "void" }, createdAt: { $gte: dayStart, $lt: dayEnd } }),

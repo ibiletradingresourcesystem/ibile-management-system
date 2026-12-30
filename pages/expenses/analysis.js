@@ -281,7 +281,7 @@ export default function ExpenseAnalysisPage() {
         <div className="flex justify-between items-start mb-6">
           <div>
             <h1 className="page-title">Dashboard</h1>
-            <p className="page-subtitle">Visualize and monitor your business expenditures in one place.</p>
+            <p className="page-subtitle">The shop&apos;s cash and what was paid with it. Salaries are paid from the bank: see the Pay Tracker.</p>
           </div>
           <button onClick={() => { fetchData(); fetchExpenses(); fetchReports().then(fetchCashSummary); }} className="btn-action-primary flex items-center gap-2 text-sm">
             <RefreshCw className="w-4 h-4" /> Refresh Data

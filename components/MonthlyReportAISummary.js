@@ -190,6 +190,9 @@ export default function MonthlyReportAISummary({ isAdmin = false }) {
             <KPIBadge label="Gross Margin" value={`${metrics.grossMargin || 0}%`} />
             <KPIBadge label="Low Stock" value={String(metrics.lowStockCount || 0)} color={metrics.lowStockCount > 10 ? "red" : "green"} />
             <KPIBadge label="Expenses" value={formatCurrency(metrics.totalExpenses || 0)} />
+            {metrics.salariesAndBankPayouts !== undefined && (
+              <KPIBadge label="Salaries & Bank Payouts" value={formatCurrency(metrics.salariesAndBankPayouts || 0)} />
+            )}
           </div>
         </div>
       )}
