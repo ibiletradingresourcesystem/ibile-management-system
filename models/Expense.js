@@ -55,6 +55,13 @@ const ExpenseSchema = new Schema(
     accountNumber: { type: String, trim: true, default: "" },
     bankName: { type: String, trim: true, default: "" },
 
+    /** The salary memo someone was paid on, so the Pay Tracker can open that memo again. */
+    salaryMemo: {
+      part: Number,
+      of: Number,
+      staffIds: { type: [String], default: undefined },
+    },
+
     // Vendor reference (for petty cash expenses)
     vendor: {
       _id: { type: Schema.Types.ObjectId, ref: "Vendor" },

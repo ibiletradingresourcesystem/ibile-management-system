@@ -66,7 +66,7 @@ const KNOWLEDGE_BASE = [
   {
     keywords: ["purchase order", "payment tracker", "pay tracker", "vendor payment", "pay vendor", "salary payment"],
     question: "How does the Pay Tracker work?",
-    answer: "Go to **Manage** → **Procurement** → **Pay Tracker**. This page tracks vendor orders, salaries and other payments from the main business account, and each order's payment status (**Not Paid**, **Partly Paid**, **Paid**, **Credit**). Use the **Quick Entry** button for fast payment recording. The dashboard shows overdue orders, outstanding balances, credit orders, and total paid amounts. You can filter by vendor, time period, and status. Click **Edit** on any row to update payment amounts directly.",
+    answer: "Go to **Manage** → **Procurement** → **Pay Tracker**. This page tracks vendor orders, salaries and other payments from the main business account, and each order's payment status (**Not Paid**, **Partly Paid**, **Paid**, **Credit**). Use the **Quick Entry** button for fast payment recording. Downloading a salary memo from **Manage Staff** records one salary per person for that month; downloading it again updates them. The dashboard shows overdue orders, outstanding balances, credit orders, and total paid amounts. You can filter by vendor, time period, and status. Click **Edit** on any row to update payment amounts directly.",
   },
   {
     keywords: ["report", "sales report", "analytics", "reporting", "sales data"],

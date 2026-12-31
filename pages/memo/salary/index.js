@@ -94,8 +94,8 @@ export default function SalaryMemoPage() {
   const [paymentNote, setPaymentNote] = useState(null);
 
   /**
-   * Download the memo, then record what it pays as this month's salary payment: it reaches Salary
-   * Expense in the accounts and shows in the payment tracker. Downloading again updates it.
+   * Download the memo, then record what it pays: one salary payment per person for this month, in
+   * Salary Expense in the accounts and in the Pay Tracker. Downloading again updates them.
    */
   const downloadAndRecord = async () => {
     setPaymentNote(null);
@@ -112,10 +112,11 @@ export default function SalaryMemoPage() {
     try {
       const { data } = await apiClient.post("/api/staff/salary-payments", { ids: rows.map((row) => row._id), part, of: partCount });
       const amount = `₦${Math.round(data.amount).toLocaleString("en-NG")}`;
-      const others = data.alreadyPaid?.length ? ` ${data.alreadyPaid.join(", ")} also appear on another salary memo this month: check they are not paid twice.` : "";
+      const people = data.recorded + data.updated;
+      const others = data.alsoPaid?.length ? ` ${data.alsoPaid.join(", ")} also recorded another way this month: check they are not counted twice.` : "";
       setPaymentNote({
-        tone: data.alreadyPaid?.length ? "warning" : "ok",
-        text: `${data.updated ? "Salary payment updated" : "Salary payment recorded"}: ${amount} from the main account, in the Pay Tracker.${others}`,
+        tone: data.alsoPaid?.length ? "warning" : "ok",
+        text: `${data.recorded > 0 && !data.replaced ? "Recorded" : "Updated"} in the Pay Tracker: ${people} salar${people === 1 ? "y" : "ies"} for ${data.monthLabel}, ${amount} from the main account.${others}`,
       });
     } catch (err) {
       setPaymentNote({ tone: "error", text: err.response?.data?.error || "The PDF downloaded, but the salary payment could not be recorded. Download it again to retry." });
